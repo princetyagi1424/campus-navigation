@@ -140,6 +140,14 @@ function colorForBuilding(tags, i) {
   if (kind.includes('residential') || kind.includes('dormitory')) return '#d7c9b9';
   return ['#d8d9d5','#d4d7dc','#cfc9bd','#e1d9cb','#c8d2d0'][i % 5];
 }
+function disposeObject3D(root){
+  if(!root?.traverse)return;
+  root.traverse(object=>{
+    if(object.geometry?.dispose)object.geometry.dispose();
+    const materials=Array.isArray(object.material)?object.material:[object.material];
+    materials.filter(Boolean).forEach(material=>{if(material.map?.dispose)material.map.dispose();if(material.dispose)material.dispose();});
+  });
+}
 function polygonArea(points) {
   let area = 0;
   for (let i=0,j=points.length-1;i<points.length;j=i++) area += points[j].x*points[i].z-points[i].x*points[j].z;
@@ -460,7 +468,7 @@ function makeTrafficVehicle(index){
   return {group,wheels,route:null,segment:0,t:0,direction:1,speed:index===0?4.2:5.4};
 }
 function startCampusTraffic(){
-  trafficVehicles.forEach(v=>world.remove(v.group));trafficVehicles.length=0;
+  trafficVehicles.forEach(v=>{world.remove(v.group);disposeObject3D(v.group);});trafficVehicles.length=0;
   const routes=roadRoutes.filter(route=>route.length>2).map(route=>({route,length:route.reduce((sum,p,i)=>i?sum+Math.hypot(p.x-route[i-1].x,p.z-route[i-1].z):0,0)})).filter(item=>item.length>90).sort((a,b)=>b.length-a.length);
   const chosen=routes.slice(0,2);
   chosen.forEach((item,index)=>{
@@ -579,7 +587,7 @@ function updateMissionHud(){
   }else if(questTitle)questTitle.textContent='Campus Explorer';
 }
 function clearMission(){
-  missionItems.forEach(item=>world.remove(item.group));missionItems=[];
+  missionItems.forEach(item=>{world.remove(item.group);disposeObject3D(item.group);});missionItems=[];
   missionCollected=0;missionComplete=false;updateMissionHud();
 }
 function startCampusMission(origin){
@@ -635,13 +643,15 @@ const npcGeometry={
   head:new THREE.SphereGeometry(.2,12,10),
   hair:new THREE.SphereGeometry(.205,12,7,0,Math.PI*2,0,Math.PI*.48),
   leg:new THREE.CylinderGeometry(.09,.11,.68,7),
+  arm:new THREE.CylinderGeometry(.075,.09,.56,7),
   badge:new THREE.BoxGeometry(.12,.2,.035)
 };
 const npcShared={
   trousers:new THREE.MeshStandardMaterial({color:0x303c50,roughness:1}),
   skin:new THREE.MeshStandardMaterial({color:0xc58c6a,roughness:1}),
   hair:new THREE.MeshStandardMaterial({color:0x202126,roughness:1}),
-  security:new THREE.MeshStandardMaterial({color:0xd5c79a,roughness:.9})
+  security:new THREE.MeshStandardMaterial({color:0xd5c79a,roughness:.9}),
+  facultyBadge:new THREE.MeshStandardMaterial({color:0xe8e9e5,roughness:.85})
 };
 const npcPrompt=document.querySelector('#npc-prompt');
 const npcPromptText=document.querySelector('#npc-prompt-text');
@@ -701,17 +711,17 @@ function makeStudent(index,origin){
   const hair=new THREE.Mesh(npcGeometry.hair,npcShared.hair);hair.position.y=1.69;group.add(hair);
   const legL=new THREE.Mesh(npcGeometry.leg,npcShared.trousers),legR=new THREE.Mesh(npcGeometry.leg,npcShared.trousers);
   legL.position.set(-.13,.39,0);legR.position.set(.13,.39,0);group.add(legL,legR);
-  const armGeo=new THREE.CylinderGeometry(.075,.09,.56,7),armL=new THREE.Mesh(armGeo,shirt),armR=new THREE.Mesh(armGeo,shirt);
+  const armL=new THREE.Mesh(npcGeometry.arm,shirt),armR=new THREE.Mesh(npcGeometry.arm,shirt);
   armL.position.set(-.34,1.12,0);armR.position.set(.34,1.12,0);group.add(armL,armR);
   if(config.role==='Faculty'||config.role==='Security'){
-    const badge=new THREE.Mesh(npcGeometry.badge,config.role==='Security'?npcShared.security:new THREE.MeshStandardMaterial({color:0xe8e9e5}));
+    const badge=new THREE.Mesh(npcGeometry.badge,config.role==='Security'?npcShared.security:npcShared.facultyBadge);
     badge.position.set(.16,1.2,.22);group.add(badge);
   }
   group.position.set(origin.x,0,origin.z);world.add(group);
-  ambientStudents.push({group,body,head,hair,legL,legR,armL,armR,config,destinations:npcRoute(origin,index),target:0,speed:config.role==='Security'?.82:1.05+(index%3)*.13,phase:index*.8,wait:index*.18,walkPhase:0,socialWith:null,socialTime:0,socialCooldown:5+(index%5)*3,isSitting:false});
+  ambientStudents.push({group,body,head,hair,legL,legR,armL,armR,shirt,config,destinations:npcRoute(origin,index),target:0,speed:config.role==='Security'?.82:1.05+(index%3)*.13,phase:index*.8,wait:index*.18,walkPhase:0,socialWith:null,socialTime:0,socialCooldown:5+(index%5)*3,isSitting:false});
 }
 function startAmbientStudents(origin){
-  ambientStudents.forEach(npc=>world.remove(npc.group));ambientStudents.length=0;
+  ambientStudents.forEach(npc=>{world.remove(npc.group);npc.shirt?.dispose();});ambientStudents.length=0;
   nearbyNpc=null;activeNpc=null;if(npcPrompt)npcPrompt.hidden=true;if(npcDialogue)npcDialogue.hidden=true;
   const count=innerWidth<760?8:12;
   for(let i=0;i<count;i++){
@@ -1014,7 +1024,7 @@ async function start(){
   try{
     statusEl.textContent='Requesting real mapped building footprints…';
     const elements=await fetchCampusData();
-    if(practiceWorld){world.remove(practiceWorld);practiceWorld=null;}
+    if(practiceWorld){world.remove(practiceWorld);disposeObject3D(practiceWorld);practiceWorld=null;}
     const count=addCampus(elements);
     if(!count)throw new Error('The public map response did not contain usable building outlines in the campus area.');
     const start=findOpenSpawn(localPoint(27.605689,77.593325));
