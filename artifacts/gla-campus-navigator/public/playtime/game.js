@@ -72,6 +72,8 @@ const collisionPolygons = [];
 const pedestrianWaypoints = [];
 const campusBenches = [];
 const campusPOIs = [];
+const roadRoutes = [];
+const trafficVehicles = [];
 const greenPolygons = [];
 const pitchPolygons = [];
 const keys = new Set();
@@ -215,6 +217,7 @@ function addPath(element) {
   const highway=String(element.tags?.highway||'');
   const foot=['footway','path','pedestrian','steps','cycleway'].includes(highway);
   const width=foot?2.1:highway==='primary'?11:highway==='secondary'?8:highway==='tertiary'?6:highway==='residential'?4.8:3.2;
+  if(['primary','secondary','tertiary','residential','living_street','service'].includes(highway)&&coords.length>2)roadRoutes.push(coords);
   const positions=[],indices=[];
   for(let i=0;i<coords.length-1;i++){
     const a=coords[i],b=coords[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
@@ -390,6 +393,40 @@ async function refreshCampusData() {
   const query=`[out:json][timeout:24];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east});node["amenity"~"bench|cafe|restaurant|fast_food|library|toilets|drinking_water|shelter"](${south},${west},${north},${east});node["shop"](${south},${west},${north},${east});node["highway"~"street_lamp|bus_stop"](${south},${west},${north},${east});node["entrance"](${south},${west},${north},${east}););out geom;`;
   const elements=await requestOverpass(query,'Campus refresh');if(elements.some(e=>e.tags?.building&&e.geometry?.length>=4))writeCampusCache(elements);
 }
+function makeTrafficVehicle(index){
+  const group=new THREE.Group(),paint=new THREE.MeshStandardMaterial({color:index===0?'#e6e9e5':'#d6a54b',roughness:.55,metalness:.18});
+  const glass=new THREE.MeshStandardMaterial({color:'#496a7d',roughness:.25,metalness:.12});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.85,.78,3.8),paint);body.position.y=.72;group.add(body);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.5,.72,1.9),glass);cabin.position.set(0,1.42,-.25);group.add(cabin);
+  const wheels=[];
+  for(const x of [-.92,.92])for(const z of [-1.22,1.22]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.18,12),new THREE.MeshStandardMaterial({color:'#202329',roughness:1}));wheel.rotation.z=Math.PI/2;wheel.position.set(x,.38,z);group.add(wheel);wheels.push(wheel);}
+  world.add(group);
+  return {group,wheels,route:null,segment:0,t:0,direction:1,speed:index===0?4.2:5.4};
+}
+function startCampusTraffic(){
+  trafficVehicles.forEach(v=>world.remove(v.group));trafficVehicles.length=0;
+  const routes=roadRoutes.filter(route=>route.length>2).map(route=>({route,length:route.reduce((sum,p,i)=>i?sum+Math.hypot(p.x-route[i-1].x,p.z-route[i-1].z):0,0)})).filter(item=>item.length>90).sort((a,b)=>b.length-a.length);
+  const chosen=routes.slice(0,2);
+  chosen.forEach((item,index)=>{
+    const vehicle=makeTrafficVehicle(index);vehicle.route=item.route;vehicle.segment=0;vehicle.t=index===0?.08:.58;trafficVehicles.push(vehicle);
+  });
+}
+function updateCampusTraffic(dt){
+  for(const vehicle of trafficVehicles){
+    const route=vehicle.route;if(!route||route.length<2)continue;
+    let a=route[vehicle.segment],b=route[vehicle.segment+1];if(!a||!b)continue;
+    const segmentLength=Math.hypot(b.x-a.x,b.z-a.z)||1;
+    vehicle.t+=vehicle.direction*vehicle.speed*dt/segmentLength;
+    while(vehicle.t>1||vehicle.t<0){
+      if(vehicle.t>1){vehicle.t-=1;vehicle.segment+=1;if(vehicle.segment>=route.length-1){vehicle.segment=route.length-2;vehicle.direction=-1;}}
+      else{vehicle.t+=1;vehicle.segment-=1;if(vehicle.segment<0){vehicle.segment=0;vehicle.direction=1;}}
+      a=route[vehicle.segment];b=route[vehicle.segment+1];if(!a||!b)break;
+    }
+    if(!a||!b)continue;
+    const x=a.x+(b.x-a.x)*vehicle.t,z=a.z+(b.z-a.z)*vehicle.t;
+    if(!collides(x,z,1.2)){vehicle.group.position.set(x,0,z);vehicle.group.rotation.y=Math.atan2((b.x-a.x)*vehicle.direction,-(b.z-a.z)*vehicle.direction);vehicle.wheels.forEach(w=>w.rotation.x-=dt*vehicle.speed*2.5);}
+  }
+}
 function addCampus(elements) {
   const buildings=elements.filter(e=>e.tags?.building && e.geometry?.length>=4);
   const paths=elements.filter(e=>e.tags?.highway && e.geometry?.length>=2);
@@ -402,6 +439,7 @@ function addCampus(elements) {
   greens.forEach(addGreen);pitches.forEach(addPitch);parking.forEach(addParking);waters.forEach(addWater);
   paths.forEach(addPath);buildings.forEach(addBuilding);trees.forEach(addMappedTree);nodes.forEach(addCampusNode);
   scatterGreenery();
+  startCampusTraffic();
   countEl.textContent=String(buildingMeshes.length);
   const extra=document.querySelector('#world-details');
   if(extra)extra.textContent=`${pathCount} mapped roads/paths · ${greenCount} green zones · ${pitchCount} sports areas · ${treeCount} trees · ${campusBenches.length} mapped benches · ${campusPOIs.length} mapped campus amenities · untagged building heights are estimated`;
@@ -755,7 +793,7 @@ let lastTime=performance.now();
 function animate(now){
   requestAnimationFrame(animate);
   const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;
-  if(worldReady){updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateNpcProximity();updateCamera(dt);}
+  if(worldReady){updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCampusTraffic(dt);updateNpcProximity();updateCamera(dt);}
   renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
