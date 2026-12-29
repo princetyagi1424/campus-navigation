@@ -16,6 +16,18 @@
       "outputDirectory": "dist/public",
       "rewrites": [
         {
+          "source": "/playtime",
+          "destination": "/playtime/index.html"
+        },
+        {
+          "source": "/playtime/",
+          "destination": "/playtime/index.html"
+        },
+        {
+          "source": "/playtime/(.*)",
+          "destination": "/playtime/$1"
+        },
+        {
           "source": "/(.*)",
           "destination": "/index.html"
         }
