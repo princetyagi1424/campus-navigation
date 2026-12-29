@@ -279,12 +279,32 @@ function addPath(element) {
   const defaultWidth=foot?2.1:highway==='primary'?11:highway==='secondary'?8:highway==='tertiary'?6:highway==='residential'?4.8:3.2;
   const width=Number.isFinite(taggedWidth)&&taggedWidth>=1&&taggedWidth<=40?taggedWidth:Number.isFinite(laneCount)&&laneCount>=1&&laneCount<=8?laneCount*3.1:defaultWidth;
   if(['primary','secondary','tertiary','residential','living_street','service'].includes(highway)&&coords.length>2)roadRoutes.push(coords);
+  // Remove duplicate OSM vertices before building the road strip. Consecutive
+  // segment quads create visible gaps at bends, so share one limited miter
+  // cross-section at every path vertex instead.
+  const cleanCoords=coords.filter((point,index)=>index===0||Math.hypot(point.x-coords[index-1].x,point.z-coords[index-1].z)>.08);
+  if(cleanCoords.length<2)return;
+  const halfWidth=width/2,left=[],right=[],segmentNormals=[];
+  for(let i=0;i<cleanCoords.length-1;i++){
+    const a=cleanCoords[i],b=cleanCoords[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
+    segmentNormals.push({x:-dz/len,z:dx/len});
+  }
+  for(let i=0;i<cleanCoords.length;i++){
+    const previous=segmentNormals[Math.max(0,i-1)],next=segmentNormals[Math.min(segmentNormals.length-1,i)];
+    let mx=previous.x+next.x,mz=previous.z+next.z,ml=Math.hypot(mx,mz);
+    if(ml<1e-4){mx=next.x;mz=next.z;ml=1;}
+    mx/=ml;mz/=ml;
+    const denominator=mx*next.x+mz*next.z;
+    const safeDenominator=Math.abs(denominator)<.25?(denominator<0?-.25:.25):denominator;
+    const miterLength=Math.min(Math.abs(halfWidth/safeDenominator),halfWidth*2.5)*Math.sign(safeDenominator||1);
+    const point=cleanCoords[i],ox=mx*miterLength,oz=mz*miterLength;
+    left.push(new THREE.Vector3(point.x+ox,.012,point.z+oz));
+    right.push(new THREE.Vector3(point.x-ox,.012,point.z-oz));
+  }
   const positions=[],indices=[];
-  for(let i=0;i<coords.length-1;i++){
-    const a=coords[i],b=coords[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
-    const nx=-dz/len*width/2,nz=dx/len*width/2,base=positions.length/3;
-    positions.push(a.x+nx,.012,a.z+nz,a.x-nx,.012,a.z-nz,b.x+nx,.012,b.z+nz,b.x-nx,.012,b.z-nz);
-    indices.push(base,base+1,base+2,base+2,base+1,base+3);
+  for(let i=0;i<cleanCoords.length;i++){
+    positions.push(left[i].x,left[i].y,left[i].z,right[i].x,right[i].y,right[i].z);
+    if(i<cleanCoords.length-1){const base=i*2;indices.push(base,base+1,base+2,base+2,base+1,base+3);}
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
   const mat=new THREE.MeshStandardMaterial({color:foot?'#b9b4a5':'#626b70',roughness:1,side:THREE.DoubleSide});
@@ -300,14 +320,9 @@ function addPath(element) {
     const centerLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(coords.map(p=>new THREE.Vector3(p.x,.052,p.z))),new THREE.LineDashedMaterial({color:'#e9dfad',dashSize:3.2,gapSize:2.4,transparent:true,opacity:.78}));
     centerLine.computeLineDistances();world.add(centerLine);
     // Soft road-edge guides improve visual readability without changing mapped alignment.
-    for(const side of [-1,1]){
-      const edgePoints=[];
-      for(let i=0;i<coords.length-1;i++){
-        const a=coords[i],b=coords[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
-        if(i===0)edgePoints.push(new THREE.Vector3(a.x-dz/len*width*.47*side,.047,a.z+dx/len*width*.47*side));
-        edgePoints.push(new THREE.Vector3(b.x-dz/len*width*.47*side,.047,b.z+dx/len*width*.47*side));
-      }
-      world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edgePoints),new THREE.LineBasicMaterial({color:'#b9c0bd',transparent:true,opacity:.38})));
+    for(const edgePoints of [left,right]){
+      const guide=edgePoints.map(point=>new THREE.Vector3(point.x,.047,point.z));
+      world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(guide),new THREE.LineBasicMaterial({color:'#b9c0bd',transparent:true,opacity:.38})));
     }
   }else{
     world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#8d9496',transparent:true,opacity:.42})));
@@ -926,7 +941,23 @@ function updateCamera(dt){
   const distance=zoom;
   const horizontal=Math.cos(pitch)*distance;
   const desired=new THREE.Vector3(focus.x-Math.sin(yaw)*horizontal,focus.y+Math.sin(pitch)*distance+1.4,focus.z+Math.cos(yaw)*horizontal);
-  camera.position.lerp(desired,1-Math.pow(.001,dt));
+  // Sample the chase-camera boom against mapped footprints; avoid an expensive
+  // per-frame raycast across every building mesh.
+  const safeCamera=desired.clone(),dx=desired.x-focus.x,dz=desired.z-focus.z;
+  let lastSafe=0,blocked=false;
+  for(let step=1;step<=12;step++){
+    const t=step/12,x=focus.x+dx*t,z=focus.z+dz*t;
+    if(collides(x,z,.32)){blocked=true;break;}
+    lastSafe=t;
+  }
+  if(blocked){
+    const safeDistance=Math.max(2.2,distance*Math.max(.12,lastSafe-.07));
+    safeCamera.set(focus.x-Math.sin(yaw)*Math.cos(pitch)*safeDistance,
+      focus.y+Math.sin(pitch)*safeDistance+1.4,
+      focus.z+Math.cos(yaw)*Math.cos(pitch)*safeDistance);
+  }
+  camera.position.lerp(safeCamera,1-Math.pow(.001,dt));
+  if(collides(camera.position.x,camera.position.z,.28))camera.position.copy(safeCamera);
   camera.lookAt(focus);
 }
 let lastTime=performance.now();
