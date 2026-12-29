@@ -45,6 +45,17 @@
     </div>
     <div class="bottom-note">Campus footprints: OpenStreetMap contributors · Official facility names and tour: GLA University</div>
   </main>
+  <script>
+    window.__gla3dReady = false;
+    window.setTimeout(() => {
+      if (!window.__gla3dReady) {
+        const overlay = document.getElementById('loading-overlay');
+        if (overlay) overlay.hidden = true;
+        const status = document.getElementById('load-status');
+        if (status) status.textContent = 'Showing live 2D campus map · 3D world is still loading';
+      }
+    }, 9000);
+  </script>
   <script type="module" src="./game.js"></script>
 </body>
 </html>
