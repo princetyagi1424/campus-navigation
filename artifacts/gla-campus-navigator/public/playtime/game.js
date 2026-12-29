@@ -304,7 +304,7 @@ function addPath(element) {
       const edgePoints=[];
       for(let i=0;i<coords.length-1;i++){
         const a=coords[i],b=coords[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
-        if(i===0)edgePoints.push(new THREE.Vector3(a.x-dz/len*width*.47,.047,a.z+dx/len*width*.47*side));
+        if(i===0)edgePoints.push(new THREE.Vector3(a.x-dz/len*width*.47*side,.047,a.z+dx/len*width*.47*side));
         edgePoints.push(new THREE.Vector3(b.x-dz/len*width*.47*side,.047,b.z+dx/len*width*.47*side));
       }
       world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edgePoints),new THREE.LineBasicMaterial({color:'#b9c0bd',transparent:true,opacity:.38})));
