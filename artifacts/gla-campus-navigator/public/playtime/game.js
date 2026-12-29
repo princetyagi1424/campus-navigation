@@ -223,7 +223,24 @@ function addPath(element) {
   const mat=new THREE.MeshStandardMaterial({color:foot?'#b9b4a5':'#626b70',roughness:1,side:THREE.DoubleSide});
   const ribbon=new THREE.Mesh(geo,mat);ribbon.receiveShadow=true;world.add(ribbon);
   const points=coords.map(p=>new THREE.Vector3(p.x,.045,p.z));
-  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:foot?'#d8d0bc':'#8d9496',transparent:true,opacity:.6})));
+  if(foot){
+    world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#e2d9c7',transparent:true,opacity:.72})));
+  }else if(['primary','secondary','tertiary'].includes(highway)){
+    const centerLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(coords.map(p=>new THREE.Vector3(p.x,.052,p.z))),new THREE.LineDashedMaterial({color:'#e9dfad',dashSize:3.2,gapSize:2.4,transparent:true,opacity:.78}));
+    centerLine.computeLineDistances();world.add(centerLine);
+    // Soft road-edge guides improve visual readability without changing mapped alignment.
+    for(const side of [-1,1]){
+      const edgePoints=[];
+      for(let i=0;i<coords.length-1;i++){
+        const a=coords[i],b=coords[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
+        if(i===0)edgePoints.push(new THREE.Vector3(a.x-dz/len*width*.47,.047,a.z+dx/len*width*.47*side));
+        edgePoints.push(new THREE.Vector3(b.x-dz/len*width*.47*side,.047,b.z+dx/len*width*.47*side));
+      }
+      world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edgePoints),new THREE.LineBasicMaterial({color:'#b9c0bd',transparent:true,opacity:.38})));
+    }
+  }else{
+    world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#8d9496',transparent:true,opacity:.42})));
+  }
   pathCount++;
 }
 function addGreen(element,index){
