@@ -96,6 +96,8 @@ function localPoint(lat, lon) {
   return { x, z };
 }
 function colorForBuilding(tags, i) {
+  const explicitColor=tags['building:colour']||tags['building:color']||tags.colour||tags.color;
+  if(explicitColor)return explicitColor;
   const kind = String(tags.building || '').toLowerCase();
   if (kind.includes('school') || kind.includes('university')) return '#d6d9d8';
   if (kind.includes('residential') || kind.includes('dormitory')) return '#d7c9b9';
@@ -115,10 +117,12 @@ function pointInPolygon(p, poly) {
   return inside;
 }
 function parseHeight(tags) {
-  const h = Number.parseFloat(String(tags.height || '').replace(/[^0-9.]/g,''));
-  if (Number.isFinite(h) && h >= 3 && h <= 120) return h;
-  const levels = Number.parseFloat(tags['building:levels'] || tags.levels || '');
-  if (Number.isFinite(levels) && levels >= 1 && levels <= 35) return levels * 3.25;
+  const raw=String(tags.height||'').trim().toLowerCase(),parsed=Number.parseFloat(raw.replace(/[^0-9.]/g,''));
+  const h=raw.includes('ft')?parsed*.3048:parsed;
+  if(Number.isFinite(h)&&h>=3&&h<=120)return h;
+  const levels=Number.parseFloat(tags['building:levels']||tags.levels||'');
+  const roofHeight=Number.parseFloat(tags['roof:height']||'');
+  if(Number.isFinite(levels)&&levels>=1&&levels<=35)return levels*3.15+(Number.isFinite(roofHeight)?roofHeight:0);
   return 8.5;
 }
 function makeFootprintShape(points) {
@@ -177,7 +181,8 @@ function addBuilding(element, index) {
   const windowMat = new THREE.MeshStandardMaterial({color:'#496d83', roughness:.34, metalness:.12});
   const instances = [];
   const center = pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
-  const floors = Math.max(1,Math.min(7,Math.floor(height/3.15)));
+  const taggedLevels=Number.parseFloat(tags['building:levels']||tags.levels||'');
+  const floors=Math.max(1,Math.min(12,Number.isFinite(taggedLevels)&&taggedLevels>=1?Math.round(taggedLevels):Math.floor(height/3.15)));
   for(let e=0;e<pts.length;e++){
     const a=pts[e], b=pts[(e+1)%pts.length], dx=b.x-a.x, dz=b.z-a.z, len=Math.hypot(dx,dz);
     const steps=Math.floor(len/3.4);
@@ -216,7 +221,10 @@ function addPath(element) {
   if(coords.length<2)return;
   const highway=String(element.tags?.highway||'');
   const foot=['footway','path','pedestrian','steps','cycleway'].includes(highway);
-  const width=foot?2.1:highway==='primary'?11:highway==='secondary'?8:highway==='tertiary'?6:highway==='residential'?4.8:3.2;
+  const taggedWidth=Number.parseFloat(String(element.tags?.width||'').replace(/[^0-9.]/g,''));
+  const laneCount=Number.parseFloat(element.tags?.lanes||'');
+  const defaultWidth=foot?2.1:highway==='primary'?11:highway==='secondary'?8:highway==='tertiary'?6:highway==='residential'?4.8:3.2;
+  const width=Number.isFinite(taggedWidth)&&taggedWidth>=1&&taggedWidth<=40?taggedWidth:Number.isFinite(laneCount)&&laneCount>=1&&laneCount<=8?laneCount*3.1:defaultWidth;
   if(['primary','secondary','tertiary','residential','living_street','service'].includes(highway)&&coords.length>2)roadRoutes.push(coords);
   const positions=[],indices=[];
   for(let i=0;i<coords.length-1;i++){
