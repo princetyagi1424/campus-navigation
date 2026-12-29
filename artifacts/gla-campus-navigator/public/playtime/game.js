@@ -19,9 +19,7 @@ const CENTER = { lat: 27.605689, lon: 77.593325 };
 const BOUNDS = { south: 27.598, west: 77.587, north: 27.613, east: 77.600 };
 const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.nchc.org.tw/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter'
+  'https://overpass.kumi.systems/api/interpreter'
 ];
 const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v6';
 const CAMPUS_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 21;
@@ -32,6 +30,7 @@ const mapFrame = document.querySelector('#campus-map-frame');
 const mapToggle = document.querySelector('#map-toggle');
 let activeView = 'map';
 function setWorldView(view) {
+  if(view==='3d'&&!worldReady){if(statusEl)statusEl.textContent='3D world is still loading…';return;}
   activeView = view;
   const show3D = view === '3d';
   document.body.classList.toggle('world-3d-active', show3D);
@@ -445,7 +444,7 @@ async function fetchCampusData() {
 }
 async function refreshCampusData() {
   const {south,west,north,east}=BOUNDS;
-  const query=`[out:json][timeout:24];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground|education|institutional"](${south},${west},${north},${east});way["amenity"="university"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east});node["amenity"~"bench|cafe|restaurant|fast_food|library|toilets|drinking_water|shelter"](${south},${west},${north},${east});node["shop"](${south},${west},${north},${east});node["highway"~"street_lamp|bus_stop"](${south},${west},${north},${east});node["entrance"](${south},${west},${north},${east}););out geom;`;
+  const query=`[out:json][timeout:24];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground|education|institutional"](${south},${west},${north},${east});way["amenity"="university"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east});node["natural"="tree"](${south},${west},${north},${east});node["amenity"~"bench|cafe|restaurant|fast_food|library|toilets|drinking_water|shelter"](${south},${west},${north},${east});node["shop"](${south},${west},${north},${east});node["highway"~"street_lamp|bus_stop"](${south},${west},${north},${east});node["entrance"](${south},${west},${north},${east}););out geom;`;
   const elements=await requestOverpass(query,'Campus refresh');if(elements.some(e=>e.tags?.building&&e.geometry?.length>=4))writeCampusCache(elements);
 }
 function makeTrafficVehicle(index){
