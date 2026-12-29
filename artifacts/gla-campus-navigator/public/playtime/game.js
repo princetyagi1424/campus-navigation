@@ -363,10 +363,15 @@ function collides(x,z){
   return collisionPolygons.some(poly=>pointInPolygon(p,poly));
 }
 function toggleVehicle(){
-  vehicleMode=!vehicleMode;
+  if(!vehicleMode){
+    car.position.copy(player.position);car.rotation.y=player.rotation.y;vehicleMode=true;
+  }else{
+    player.position.copy(car.position);player.rotation.y=car.rotation.y;vehicleMode=false;
+  }
   player.visible=!vehicleMode;car.visible=vehicleMode;
   modeLabel.textContent=vehicleMode?'VEHICLE':'ON FOOT';
-  selectedInfo.textContent=vehicleMode?'Vehicle mode · press V or tap Vehicle to return on foot.':'On foot · use WASD or the touch pad to explore.';buildingPhotoWrap.hidden=true;
+  selectedInfo.textContent=vehicleMode?'Vehicle mode · press V or tap Vehicle to return on foot.':'On foot · use WASD or the touch pad to explore.';
+  buildingPhotoWrap.hidden=true;
 }
 function updateMovement(dt){
   const forward=keys.has('w')||keys.has('arrowup')||touch.has('forward');
