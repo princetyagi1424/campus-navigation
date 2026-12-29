@@ -42,3 +42,27 @@
 
 /* Separate Virtual GLA Playtime entry; the existing map workspace remains untouched. */
 .playtime-app-btn{background:linear-gradient(115deg,#176b5c,#145044)!important;border-color:#3d9b83!important;color:#effff9!important;gap:7px!important;white-space:nowrap}.playtime-app-btn:hover{background:linear-gradient(115deg,#21836f,#176454)!important;box-shadow:0 5px 16px #0d80602b}.playtime-app-btn b{font-size:8px;letter-spacing:.8px;padding:3px 5px;border-radius:5px;background:#d6fff0;color:#12624d}@media(max-width:720px){.playtime-app-btn span{display:none}.playtime-app-btn{padding:9px!important;min-width:34px;justify-content:center}}
+
+/* Prominent Playtime launch controls across desktop, tablet and mobile. */
+.map-playtime-btn{height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:1px solid #2d8c76;border-radius:9px;background:linear-gradient(115deg,#176b5c,#145044);color:#fff;text-decoration:none;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 3px 10px #12624d20}
+.map-playtime-btn:hover,.map-playtime-btn:focus-visible{background:linear-gradient(115deg,#21836f,#176454);outline:2px solid #8ce4c9;outline-offset:2px}
+.map-playtime-btn b{padding:3px 5px;border-radius:5px;background:#d6fff0;color:#12624d;font-size:8px;letter-spacing:.6px}
+.playtime-floating-launcher{display:none}
+@media(max-width:700px){
+  .map-toolbar{height:auto;min-height:96px;flex-wrap:wrap;align-content:center;gap:9px;padding:11px 12px}
+  .map-title{width:100%;min-width:0}
+  .map-toolbar-actions{width:100%;justify-content:flex-end;gap:7px}
+  .map-3d-toggle,.map-playtime-btn,.locate-map-btn{height:36px;padding-left:9px;padding-right:9px;font-size:10px}
+  .map-playtime-btn{flex:1;max-width:140px}
+  .map-playtime-btn b{font-size:7px}
+  .playtime-floating-launcher{position:fixed;z-index:1500;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 15px;border:1px solid #65c8ac;border-radius:999px;background:linear-gradient(115deg,#176b5c,#104b40);color:#fff;text-decoration:none;font-size:12px;font-weight:800;box-shadow:0 8px 26px #071b2b45}
+  .playtime-floating-launcher b{padding:3px 6px;border-radius:6px;background:#d6fff0;color:#12624d;font-size:8px;letter-spacing:.5px}
+  .playtime-floating-launcher:focus-visible{outline:3px solid #8ce4c9;outline-offset:3px}
+  .footer{padding-bottom:76px}
+}
+@media(max-width:380px){
+  .map-title small{font-size:9px}
+  .map-toolbar-actions{gap:5px}
+  .map-3d-toggle,.map-playtime-btn,.locate-map-btn{padding-left:7px;padding-right:7px}
+  .map-playtime-btn{max-width:128px}
+}
