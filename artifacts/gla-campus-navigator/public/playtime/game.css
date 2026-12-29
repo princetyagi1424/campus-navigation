@@ -65,3 +65,19 @@
 @media(orientation:landscape) and (max-height:500px){.quest-panel{bottom:40px;width:185px;padding:8px 10px}.quest-panel p{display:none}.quest-reward{margin-top:4px}}
 
 .touch-actions{display:flex;align-items:flex-end;gap:8px;pointer-events:none}.touch-actions button{pointer-events:auto}.sprint-touch{width:48px;height:48px;border-radius:15px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.sprint-touch small{font-size:8px}.sprint-touch:active{background:#236a69}
+
+/* Stage 2: NPC proximity and conversation UI */
+.npc-prompt{position:absolute;z-index:8;left:50%;bottom:88px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:9px 12px 9px 15px;border:1px solid #75dfb077;border-radius:99px;background:#071b2deF;color:#eafaf4;box-shadow:0 8px 28px #0006;backdrop-filter:blur(14px);font-size:11px;white-space:nowrap}
+.npc-prompt[hidden],.npc-dialogue[hidden]{display:none}
+.npc-prompt button,.npc-dialogue button{border:0;border-radius:9px;background:#55dca9;color:#06251c;padding:8px 13px;font:800 11px 'DM Sans',sans-serif;cursor:pointer}
+.npc-dialogue{position:absolute;z-index:9;left:50%;bottom:78px;transform:translateX(-50%);width:min(390px,calc(100vw - 30px));padding:15px 17px;border:1px solid #ffffff2b;border-radius:17px;background:#081a30f2;color:#f5f8ff;box-shadow:0 18px 55px #0008;backdrop-filter:blur(18px)}
+.npc-dialogue-head{display:flex;align-items:center;gap:10px}
+.npc-avatar{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;background:#174b48;color:#8ff0c9;font-size:10px;font-weight:900}
+.npc-dialogue-head div{display:flex;flex:1;flex-direction:column;gap:3px}
+.npc-dialogue-head small{font-size:8px;letter-spacing:1.4px;color:#7ddcb8;font-weight:800}
+.npc-dialogue-head b{font-size:13px}
+.npc-dialogue-head>button{padding:3px 9px;background:#ffffff18;color:#eaf1fc;font-size:19px}
+.npc-dialogue p{min-height:42px;margin:14px 0;font-size:12px;line-height:1.55;color:#d4e1f2}
+.npc-dialogue>#npc-dialogue-next{float:right}
+@media(max-width:700px){.npc-prompt{bottom:172px;font-size:9px;gap:7px;padding:7px 8px 7px 11px}.npc-prompt button{padding:7px 10px;font-size:9px}.npc-dialogue{bottom:165px;width:calc(100vw - 24px);padding:12px 13px}.npc-dialogue p{font-size:11px;margin:10px 0}}
+@media(orientation:landscape) and (max-height:500px){.npc-prompt{bottom:45px}.npc-dialogue{bottom:40px;left:auto;right:14px;transform:none;width:310px}}
