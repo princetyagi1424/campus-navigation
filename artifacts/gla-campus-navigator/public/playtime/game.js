@@ -10,7 +10,7 @@ const OVERPASS = [
   'https://overpass.nchc.org.tw/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'
 ];
-const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v3';
+const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v4';
 const CAMPUS_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 21;
 const canvas = document.querySelector('#game-canvas');
 const mapFrame = document.querySelector('#campus-map-frame');
@@ -70,6 +70,8 @@ world.add(ground);
 const buildingMeshes = [];
 const collisionPolygons = [];
 const pedestrianWaypoints = [];
+const campusBenches = [];
+const campusPOIs = [];
 const greenPolygons = [];
 const pitchPolygons = [];
 const keys = new Set();
@@ -285,6 +287,36 @@ function addParking(element){
   const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:'#858b8b',roughness:1,side:THREE.DoubleSide}));
   mesh.rotation.x=-Math.PI/2;mesh.position.y=.018;world.add(mesh);
 }
+function addCampusNode(element){
+  if(!Number.isFinite(element.lat)||!Number.isFinite(element.lon))return;
+  const point=localPoint(element.lat,element.lon),tags=element.tags||{};
+  if(tags.natural==='tree')return;
+  const group=new THREE.Group();group.position.set(point.x,0,point.z);
+  const kind=tags.amenity||tags.shop||tags.highway||'',label=tags.name||tags['name:en']||'';
+  if(kind==='bench'){
+    const wood=new THREE.MeshStandardMaterial({color:'#8a6747',roughness:.95}),metal=new THREE.MeshStandardMaterial({color:'#46535b',roughness:.8,metalness:.25});
+    const seat=new THREE.Mesh(new THREE.BoxGeometry(1.65,.12,.48),wood);seat.position.y=.58;group.add(seat);
+    const back=new THREE.Mesh(new THREE.BoxGeometry(1.65,.58,.1),wood);back.position.set(0,.91,.19);group.add(back);
+    for(const x of [-.62,.62]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.1,.58,.12),metal);leg.position.set(x,.29,0);group.add(leg);}
+    campusBenches.push({x:point.x,z:point.z,group});
+  }else if(kind==='street_lamp'){
+    const poleMat=new THREE.MeshStandardMaterial({color:'#46535b',metalness:.55,roughness:.5});
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.055,.085,5.2,7),poleMat);pole.position.y=2.6;group.add(pole);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(.8,.07,.08),poleMat);arm.position.set(.34,5.05,0);group.add(arm);
+    const lamp=new THREE.Mesh(new THREE.BoxGeometry(.42,.16,.3),new THREE.MeshStandardMaterial({color:'#e9dfb5',emissive:'#c99a45',emissiveIntensity:.22}));lamp.position.set(.68,4.98,0);group.add(lamp);
+  }else if(kind==='bus_stop'){
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,2.5,7),new THREE.MeshStandardMaterial({color:'#46535b'}));pole.position.y=1.25;group.add(pole);
+    const board=new THREE.Mesh(new THREE.BoxGeometry(.85,.58,.09),new THREE.MeshStandardMaterial({color:'#1b5d63',roughness:.7}));board.position.y=2.12;group.add(board);
+  }else if(tags.entrance){
+    const marker=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.12,12),new THREE.MeshStandardMaterial({color:'#5de0ad',emissive:'#176b4e',emissiveIntensity:.55}));marker.position.y=.08;group.add(marker);
+  }else if(tags.shop||['cafe','restaurant','fast_food','library','toilets','drinking_water','shelter'].includes(kind)){
+    const baseColor=tags.shop?'#c58b4d':kind==='library'?'#4b6e91':'#3f8876';
+    const post=new THREE.Mesh(new THREE.BoxGeometry(.13,1.45,.13),new THREE.MeshStandardMaterial({color:'#46535b'}));post.position.y=.72;group.add(post);
+    const sign=new THREE.Mesh(new THREE.BoxGeometry(1.35,.62,.12),new THREE.MeshStandardMaterial({color:baseColor,roughness:.7}));sign.position.y=1.65;group.add(sign);
+    if(label){const c=document.createElement('canvas');c.width=384;c.height=96;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.font='bold 30px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label.slice(0,22),192,48,350);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const textMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.22,.3),new THREE.MeshBasicMaterial({map:tex,transparent:true}));textMesh.position.set(0,1.67,.071);group.add(textMesh);}
+  }
+  if(group.children.length){world.add(group);campusPOIs.push({kind,label,x:point.x,z:point.z});}
+}
 function addMappedTree(element){
   if(!Number.isFinite(element.lat)||!Number.isFinite(element.lon))return;
   const p=localPoint(element.lat,element.lon);
@@ -343,17 +375,19 @@ async function fetchCampusData() {
   const buildingQuery=`[out:json][timeout:20];way["building"](${south},${west},${north},${east});out geom;`;
   const contextQuery=`[out:json][timeout:20];(way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east}););out geom;`;
   const treeQuery=`[out:json][timeout:12];node["natural"="tree"](${south},${west},${north},${east});out body;`;
+  const detailQuery=`[out:json][timeout:14];(node["amenity"~"bench|cafe|restaurant|fast_food|library|toilets|drinking_water|shelter"](${south},${west},${north},${east});node["shop"](${south},${west},${north},${east});node["highway"~"street_lamp|bus_stop"](${south},${west},${north},${east});node["entrance"](${south},${west},${north},${east}););out body;`;
   const buildings=await requestOverpass(buildingQuery,'Building footprints');
   if(!buildings.some(e=>e.tags?.building&&e.geometry?.length>=4))throw new Error('No verified building footprints were returned for the GLA campus bounds.');
   statusEl.textContent='Loading campus roads and grounds…';
   let context=[];try{context=await requestOverpass(contextQuery,'Roads and grounds');}catch(error){console.warn('Optional roads/grounds unavailable:',error);}
   let trees=[];try{trees=await requestOverpass(treeQuery,'Tree locations');}catch(error){console.warn('Optional mapped tree locations unavailable:',error);}
-  const byId=new Map();[...buildings,...context,...trees].forEach(element=>byId.set(element.type+'/'+element.id,element));
+  let details=[];try{details=await requestOverpass(detailQuery,'Campus amenities');}catch(error){console.warn('Optional campus amenities unavailable:',error);}
+  const byId=new Map();[...buildings,...context,...trees,...details].forEach(element=>byId.set(element.type+'/'+element.id,element));
   const elements=[...byId.values()];writeCampusCache(elements);return elements;
 }
 async function refreshCampusData() {
   const {south,west,north,east}=BOUNDS;
-  const query=`[out:json][timeout:20];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east}););out geom;`;
+  const query=`[out:json][timeout:24];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east});node["amenity"~"bench|cafe|restaurant|fast_food|library|toilets|drinking_water|shelter"](${south},${west},${north},${east});node["shop"](${south},${west},${north},${east});node["highway"~"street_lamp|bus_stop"](${south},${west},${north},${east});node["entrance"](${south},${west},${north},${east}););out geom;`;
   const elements=await requestOverpass(query,'Campus refresh');if(elements.some(e=>e.tags?.building&&e.geometry?.length>=4))writeCampusCache(elements);
 }
 function addCampus(elements) {
@@ -364,12 +398,13 @@ function addCampus(elements) {
   const parking=elements.filter(e=>e.tags?.amenity==='parking'&&e.geometry?.length>=4);
   const waters=elements.filter(e=>e.tags?.natural==='water'&&e.geometry?.length>=4);
   const trees=elements.filter(e=>e.type==='node'&&e.tags?.natural==='tree');
+  const nodes=elements.filter(e=>e.type==='node'&&e.tags&&e.tags.natural!=='tree');
   greens.forEach(addGreen);pitches.forEach(addPitch);parking.forEach(addParking);waters.forEach(addWater);
-  paths.forEach(addPath);buildings.forEach(addBuilding);trees.forEach(addMappedTree);
+  paths.forEach(addPath);buildings.forEach(addBuilding);trees.forEach(addMappedTree);nodes.forEach(addCampusNode);
   scatterGreenery();
   countEl.textContent=String(buildingMeshes.length);
   const extra=document.querySelector('#world-details');
-  if(extra)extra.textContent=`${pathCount} mapped roads/paths · ${greenCount} green zones · ${pitchCount} sports areas · ${treeCount} trees · building footprints from OpenStreetMap; untagged heights are estimated`;
+  if(extra)extra.textContent=`${pathCount} mapped roads/paths · ${greenCount} green zones · ${pitchCount} sports areas · ${treeCount} trees · ${campusBenches.length} mapped benches · ${campusPOIs.length} mapped campus amenities · untagged building heights are estimated`;
   return buildingMeshes.length;
 }
 
