@@ -98,6 +98,7 @@ ground.receiveShadow = true;
 world.add(ground);
 
 const buildingMeshes = [];
+const buildingClickTargets = [];
 const collisionPolygons = [];
 const collisionGrid = new Map();
 const COLLISION_CELL_SIZE = 50;
@@ -182,6 +183,7 @@ function addBuildingRoof(points, height, tags) {
     const edge=points.map(p=>new THREE.Vector3(p.x,height+.32,p.z));edge.push(edge[0].clone());
     world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),new THREE.LineBasicMaterial({color:'#8d918c',transparent:true,opacity:.72})));
   }
+  return roof;
 }
 function addBuildingEntrance(points,height,baseColor){
   if(height<4)return;let edge=null;
@@ -217,7 +219,7 @@ function addBuilding(element, index) {
   mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.userData = { name: tags.name || tags['name:en'] || 'Unnamed mapped building', tags, height, heightIsEstimated, area, id: element.id, source: 'OpenStreetMap footprint' };
   world.add(mesh); buildingMeshes.push(mesh); registerCollisionPolygon(pts);
-  addBuildingRoof(pts,height,tags);
+  const roofMesh=addBuildingRoof(pts,height,tags);roofMesh.userData=mesh.userData;buildingClickTargets.push(roofMesh);
   // Entrance locations are marked only when an actual OSM entrance node exists.
   // Repeated facade windows add architectural scale without inventing a building footprint.
   const windowGeo = new THREE.BoxGeometry(1.18, 1.12, .075);
@@ -819,7 +821,7 @@ function selectBuilding(event){
       selectedInfo.textContent='Mapped OpenStreetMap campus feature · '+kind+' · '+(poi.source==='way centroid'?'derived centre of mapped area.':'exact mapped node.');
       buildingPhotoWrap.hidden=true;return;
     }
-    if(!buildingMeshes.includes(hit.object))return;
+    if(!buildingMeshes.includes(hit.object)&&!buildingClickTargets.includes(hit.object))return;
     selectedMesh=hit.object;
     const info=selectedMesh.userData;
     placeName.textContent=info.name;
