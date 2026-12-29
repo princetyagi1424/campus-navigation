@@ -947,17 +947,18 @@ function updateCamera(dt){
   let lastSafe=0,blocked=false;
   for(let step=1;step<=12;step++){
     const t=step/12,x=focus.x+dx*t,z=focus.z+dz*t;
-    if(collides(x,z,.32)){blocked=true;break;}
+    if(!insidePlayableArea(x,z)||collides(x,z,.32)){blocked=true;break;}
     lastSafe=t;
   }
   if(blocked){
-    const safeDistance=Math.max(2.2,distance*Math.max(.12,lastSafe-.07));
+    const safeDistance=Math.max(.6,distance*Math.max(0,lastSafe-.07));
     safeCamera.set(focus.x-Math.sin(yaw)*Math.cos(pitch)*safeDistance,
       focus.y+Math.sin(pitch)*safeDistance+1.4,
       focus.z+Math.cos(yaw)*Math.cos(pitch)*safeDistance);
+    if(!insidePlayableArea(safeCamera.x,safeCamera.z)||collides(safeCamera.x,safeCamera.z,.28))safeCamera.copy(focus);
   }
   camera.position.lerp(safeCamera,1-Math.pow(.001,dt));
-  if(collides(camera.position.x,camera.position.z,.28))camera.position.copy(safeCamera);
+  if(!insidePlayableArea(camera.position.x,camera.position.z)||collides(camera.position.x,camera.position.z,.28))camera.position.copy(safeCamera);
   camera.lookAt(focus);
 }
 let lastTime=performance.now();
