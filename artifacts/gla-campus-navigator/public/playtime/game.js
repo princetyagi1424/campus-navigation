@@ -1091,7 +1091,7 @@ function updateCamera(dt){
   camera.lookAt(focus);
 }
 let lastTime=performance.now();
-let qualityWindowStart=lastTime,qualityFrameCount=0,qualityLevel=0,lastStatsPublish=0;
+let qualityWindowStart=lastTime,qualityFrameCount=0,qualityLevel=0,statsWindowStart=lastTime,statsFrameCount=0;
 function updateRenderQuality(now){
   qualityFrameCount++;
   const elapsed=now-qualityWindowStart;
@@ -1114,16 +1114,17 @@ function animate(now){
     qualityFrameCount=0;
     return;
   }
+  statsFrameCount++;
   updateRenderQuality(now);
   if(worldReady){updateCampusClock(dt);updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCampusTraffic(dt);updateNpcProximity();updateCamera(dt);}
   updateLocalShadowFocus();
   renderer.render(scene,camera);
   // Lightweight diagnostics are exposed for real-device profiling without
   // adding a permanent HUD or extra render pass.
-  if(worldReady&&now-lastStatsPublish>=2000){
-    lastStatsPublish=now;
+  if(worldReady&&now-statsWindowStart>=2000){
+    const statsElapsed=now-statsWindowStart;
     window.__gla3dStats={
-      fps:Math.round(qualityFrameCount*1000/Math.max(1,now-qualityWindowStart)),
+      fps:Math.round(statsFrameCount*1000/Math.max(1,statsElapsed)),
       qualityLevel,
       drawCalls:renderer.info.render.calls,
       triangles:renderer.info.render.triangles,
@@ -1131,6 +1132,7 @@ function animate(now){
       textures:renderer.info.memory.textures,
       shadows:renderer.shadowMap.enabled
     };
+    statsFrameCount=0;statsWindowStart=now;
   }
 }
 requestAnimationFrame(animate);
