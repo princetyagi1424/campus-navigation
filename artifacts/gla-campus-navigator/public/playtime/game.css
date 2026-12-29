@@ -49,3 +49,17 @@
 .error-toast{top:auto;bottom:78px;transform:translateX(-50%);max-width:min(460px,calc(100vw - 28px));background:#182b39;border-color:#e3b85b66;color:#f4eddb;z-index:9}
 .error-toast button{margin-top:8px}
 @media(max-width:700px){.error-toast{bottom:116px;left:50%;font-size:10px;padding:11px 13px;max-height:30vh;overflow:auto}}
+
+/* First playable mission HUD */
+.quest-panel{position:absolute;z-index:4;left:22px;bottom:68px;width:260px;padding:14px 16px;border:1px solid #ffffff26;border-radius:15px;background:#081a30dc;box-shadow:0 10px 34px #0005;backdrop-filter:blur(15px)}
+.quest-heading{display:flex;align-items:center;justify-content:space-between;color:#66e0b1;font-size:8px;font-weight:800;letter-spacing:1.6px}
+.quest-heading b{font-size:11px;letter-spacing:0;color:#fff}
+.quest-panel h2{font:800 16px Manrope,sans-serif;margin:8px 0 4px}
+.quest-panel p{font-size:10px;line-height:1.45;color:#b6c8dc;margin:0 0 10px}
+.quest-track{height:6px;border-radius:9px;background:#ffffff1c;overflow:hidden}
+.quest-track span{display:block;width:0;height:100%;border-radius:9px;background:linear-gradient(90deg,#45c99a,#b8f28b);transition:width .2s}
+.quest-reward{font-size:8px;color:#8da9c4;margin-top:8px}
+.game-toast{position:absolute;z-index:7;top:88px;left:50%;transform:translateX(-50%);padding:9px 15px;border:1px solid #6ce4b077;border-radius:99px;background:#092a28eF;color:#caffeb;font-size:11px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s}
+.game-toast.show{opacity:1}
+@media(max-width:700px){.quest-panel{left:10px;bottom:115px;width:190px;padding:10px 11px;border-radius:12px}.quest-panel h2{font-size:13px;margin:5px 0 3px}.quest-panel p{font-size:8px;margin-bottom:7px}.quest-reward{font-size:7px;margin-top:6px}.game-toast{top:64px;font-size:9px;max-width:calc(100vw - 30px);white-space:nowrap}}
+@media(orientation:landscape) and (max-height:500px){.quest-panel{bottom:40px;width:185px;padding:8px 10px}.quest-panel p{display:none}.quest-reward{margin-top:4px}}
