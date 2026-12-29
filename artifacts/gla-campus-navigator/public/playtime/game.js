@@ -169,7 +169,7 @@ function addBuilding(element, index) {
   mesh.userData = { name: tags.name || tags['name:en'] || 'Unnamed mapped building', tags, height, heightIsEstimated, area, id: element.id, source: 'OpenStreetMap footprint' };
   world.add(mesh); buildingMeshes.push(mesh); collisionPolygons.push(pts);
   addBuildingRoof(pts,height,tags);
-  addBuildingEntrance(pts,height,material.color.getHexString());
+  // Entrance locations are marked only when an actual OSM entrance node exists.
   // Repeated facade windows add architectural scale without inventing a building footprint.
   const windowGeo = new THREE.BoxGeometry(1.18, 1.12, .075);
   const windowMat = new THREE.MeshStandardMaterial({color:'#496d83', roughness:.34, metalness:.12});
@@ -569,12 +569,14 @@ function makeStudent(index,origin){
   const hair=new THREE.Mesh(npcGeometry.hair,npcShared.hair);hair.position.y=1.69;group.add(hair);
   const legL=new THREE.Mesh(npcGeometry.leg,npcShared.trousers),legR=new THREE.Mesh(npcGeometry.leg,npcShared.trousers);
   legL.position.set(-.13,.39,0);legR.position.set(.13,.39,0);group.add(legL,legR);
+  const armGeo=new THREE.CylinderGeometry(.075,.09,.56,7),armL=new THREE.Mesh(armGeo,shirt),armR=new THREE.Mesh(armGeo,shirt);
+  armL.position.set(-.34,1.12,0);armR.position.set(.34,1.12,0);group.add(armL,armR);
   if(config.role==='Faculty'||config.role==='Security'){
     const badge=new THREE.Mesh(npcGeometry.badge,config.role==='Security'?npcShared.security:new THREE.MeshStandardMaterial({color:0xe8e9e5}));
     badge.position.set(.16,1.2,.22);group.add(badge);
   }
   group.position.set(origin.x,0,origin.z);world.add(group);
-  ambientStudents.push({group,legL,legR,config,destinations:npcRoute(origin,index),target:0,speed:config.role==='Security'?.82:1.05+(index%3)*.13,phase:index*.8,wait:index*.18,walkPhase:0});
+  ambientStudents.push({group,legL,legR,armL,armR,config,destinations:npcRoute(origin,index),target:0,speed:config.role==='Security'?.82:1.05+(index%3)*.13,phase:index*.8,wait:index*.18,walkPhase:0,socialWith:null,socialTime:0,socialCooldown:5+(index%5)*3});
 }
 function startAmbientStudents(origin){
   ambientStudents.forEach(npc=>world.remove(npc.group));ambientStudents.length=0;
@@ -593,7 +595,18 @@ function startAmbientStudents(origin){
 function updateAmbientStudents(dt){
   for(const npc of ambientStudents){
     if(npc===activeNpc){npc.group.lookAt(player.position.x,0,player.position.z);continue;}
+    if(npc.socialTime>0){
+      npc.socialTime-=dt;
+      if(npc.socialWith){npc.group.lookAt(npc.socialWith.group.position.x,0,npc.socialWith.group.position.z);npc.armL.rotation.z=Math.sin(performance.now()*.006)*.42-.35;npc.armR.rotation.z=-Math.sin(performance.now()*.006)*.35+.25;}
+      if(npc.socialTime<=0){const partner=npc.socialWith;npc.socialWith=null;npc.armL.rotation.z=0;npc.armR.rotation.z=0;if(partner&&partner.socialWith===npc){partner.socialWith=null;partner.socialTime=0;partner.socialCooldown=15;partner.armL.rotation.z=0;partner.armR.rotation.z=0;}npc.socialCooldown=15;}
+      continue;
+    }
+    npc.socialCooldown=Math.max(0,npc.socialCooldown-dt);
     if(npc.wait>0){npc.wait-=dt;continue;}
+    if(npc.socialCooldown===0&&!npc.socialWith){
+      const partner=ambientStudents.find(other=>other!==npc&&other!==activeNpc&&!other.socialWith&&other.socialTime<=0&&Math.hypot(other.group.position.x-npc.group.position.x,other.group.position.z-npc.group.position.z)<3.8);
+      if(partner){npc.socialWith=partner;partner.socialWith=npc;npc.socialTime=partner.socialTime=3.2+Math.random()*2.2;npc.wait=partner.wait=0;continue;}
+    }
     const destination=npc.destinations[npc.target],dx=destination.x-npc.group.position.x,dz=destination.z-npc.group.position.z,distance=Math.hypot(dx,dz);
     if(distance<1.1){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.8+(npc.target%3)*.55;continue;}
     const step=Math.min(distance,npc.speed*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
@@ -601,6 +614,7 @@ function updateAmbientStudents(dt){
     if(!collides(nx,nz)&&!tooClose){
       npc.group.position.x=nx;npc.group.position.z=nz;npc.group.rotation.y=Math.atan2(dx,-dz);
       npc.phase+=dt*5;npc.legL.rotation.x=Math.sin(npc.phase)*.42;npc.legR.rotation.x=-Math.sin(npc.phase)*.42;
+      npc.armL.rotation.x=-Math.sin(npc.phase)*.24;npc.armR.rotation.x=Math.sin(npc.phase)*.24;
     }else if(collides(nx,nz)){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.6;}
     else{npc.wait=.22;}
   }
@@ -679,9 +693,17 @@ function selectBuilding(event){
     }else{buildingPhotoWrap.hidden=true;buildingPhoto.removeAttribute('src');}
   }
 }
-function collides(x,z){
+function collides(x,z,radius=.72){
   const p={x,z};
-  return collisionPolygons.some(poly=>pointInPolygon(p,poly));
+  return collisionPolygons.some(poly=>{
+    if(pointInPolygon(p,poly))return true;
+    for(let i=0;i<poly.length;i++){
+      const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dz=b.z-a.z,len2=dx*dx+dz*dz||1;
+      const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/len2));
+      if(Math.hypot(x-(a.x+t*dx),z-(a.z+t*dz))<radius)return true;
+    }
+    return false;
+  });
 }
 function toggleVehicle(){
   if(!vehicleMode){
@@ -711,7 +733,7 @@ function updateMovement(dt){
   if(len>0){
     dx=dx/len*speed;dz=dz/len*speed;
     const target=vehicleMode?car:player,nextX=target.position.x+dx,nextZ=target.position.z+dz;
-    if(!collides(nextX,nextZ)){target.position.x=nextX;target.position.z=nextZ;}
+    if(!collides(nextX,nextZ,vehicleMode?1.45:.58)){target.position.x=nextX;target.position.z=nextZ;}
     target.rotation.y=yaw;
     if(vehicleMode)carWheels.forEach(w=>w.rotation.x-=dt*8);
   }
