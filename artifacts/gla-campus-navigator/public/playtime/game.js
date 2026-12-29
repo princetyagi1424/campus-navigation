@@ -358,6 +358,69 @@ for(const x of [-.9,.9])for(const z of [-1.2,1.2]){
 }
 car.visible=false;scene.add(car);
 
+const questPanel=document.querySelector('#quest-panel');
+const questProgress=document.querySelector('#quest-progress');
+const questFill=document.querySelector('#quest-fill');
+const questTitle=document.querySelector('#quest-title');
+const questDescription=document.querySelector('#quest-description');
+const questReward=document.querySelector('#quest-reward');
+const gameToast=document.querySelector('#game-toast');
+let missionItems=[];
+let missionCollected=0;
+let toastUntil=0;
+let missionComplete=false;
+function showGameToast(message){
+  if(!gameToast)return;
+  gameToast.textContent=message;gameToast.classList.add('show');toastUntil=performance.now()+1700;
+}
+function updateMissionHud(){
+  if(questProgress)questProgress.textContent=missionCollected+' / 5';
+  if(questFill)questFill.style.width=(missionCollected/5*100)+'%';
+  if(missionCollected>=5){
+    missionComplete=true;
+    if(questTitle)questTitle.textContent='Campus Explorer · Complete';
+    if(questDescription)questDescription.textContent='All 5 campus badges collected. Explore freely or switch to vehicle mode.';
+    if(questReward)questReward.textContent='Reward · Explorer badge unlocked';
+  }else if(questTitle)questTitle.textContent='Campus Explorer';
+}
+function clearMission(){
+  missionItems.forEach(item=>world.remove(item.group));missionItems=[];
+  missionCollected=0;missionComplete=false;updateMissionHud();
+}
+function startCampusMission(origin){
+  clearMission();
+  const offsets=[[13,0],[-13,5],[4,-17],[-7,-22],[21,18]];
+  offsets.forEach(([ox,oz],index)=>{
+    let point=findOpenSpawn({x:origin.x+ox,z:origin.z+oz});
+    if(Math.hypot(point.x-origin.x,point.z-origin.z)<4)point=findOpenSpawn({x:origin.x+ox*1.8,z:origin.z+oz*1.8});
+    const group=new THREE.Group();
+    const halo=new THREE.Mesh(new THREE.TorusGeometry(1.05,.075,8,24),new THREE.MeshBasicMaterial({color:0x63f0bd}));
+    halo.rotation.x=Math.PI/2;halo.position.y=.16;group.add(halo);
+    const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(.48,1),new THREE.MeshStandardMaterial({color:0x8bffcf,emissive:0x1aa979,emissiveIntensity:1.2,metalness:.2,roughness:.2}));
+    orb.position.y=1.15;group.add(orb);
+    const light=new THREE.PointLight(0x59ffc0,2.2,8);light.position.y=1.4;group.add(light);
+    group.position.set(point.x,0,point.z);world.add(group);
+    missionItems.push({group,orb,halo,index,collected:false,phase:index*.9});
+  });
+  if(questDescription)questDescription.textContent='Find and walk through the 5 glowing badges scattered around the area.';
+  if(questReward)questReward.textContent='Reward · Explorer badge unlocked';
+  showGameToast('Mission started · collect 5 glowing badges');
+}
+function updateMission(dt,now){
+  if(gameToast&&now>toastUntil)gameToast.classList.remove('show');
+  if(!worldReady||missionComplete)return;
+  const target=vehicleMode?car:player;
+  missionItems.forEach(item=>{
+    if(item.collected)return;
+    item.phase+=dt;
+    item.orb.position.y=1.15+Math.sin(item.phase*2.2)*.22;
+    item.halo.rotation.z+=dt*.8;
+    if(Math.hypot(target.position.x-item.group.position.x,target.position.z-item.group.position.z)<2.35){
+      item.collected=true;item.group.visible=false;missionCollected++;updateMissionHud();
+      showGameToast(missionCollected===5?'Mission complete · Explorer badge unlocked':'Campus badge collected · '+missionCollected+'/5');
+    }
+  });
+}
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
 function selectBuilding(event){
@@ -416,7 +479,7 @@ function updateMovement(dt){
   const left=keys.has('a')||keys.has('arrowleft')||touch.has('left');
   const right=keys.has('d')||keys.has('arrowright')||touch.has('right');
   let dx=0,dz=0;
-  const speed=(vehicleMode?12:5.3)*dt;
+  const sprint=!vehicleMode&&(keys.has('shift')||touch.has('sprint'));\n  const speed=(vehicleMode?12:(sprint?8.2:5.3))*dt;
   const fwd=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));
   const side=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));
   if(forward){dx+=fwd.x;dz+=fwd.z}if(back){dx-=fwd.x;dz-=fwd.z}
@@ -447,7 +510,7 @@ let lastTime=performance.now();
 function animate(now){
   requestAnimationFrame(animate);
   const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;
-  if(worldReady){updateMovement(dt);updateCamera(dt);}
+  if(worldReady){updateMovement(dt);updateMission(dt,now);updateCamera(dt);}
   renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
@@ -516,7 +579,7 @@ function addPlayablePracticeWorld(){
   const ring=new THREE.Mesh(new THREE.RingGeometry(20,20.8,64),new THREE.MeshBasicMaterial({color:'#f0dfad',side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.06;practiceWorld.add(ring);
   const markerMat=new THREE.MeshStandardMaterial({color:'#f2c35c',emissive:'#68430b',emissiveIntensity:.25});
   for(const [x,z] of [[0,-42],[42,0],[0,42],[-42,0]]){const marker=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,2.4,12),markerMat);marker.position.set(x,1.2,z);practiceWorld.add(marker);}
-  world.add(practiceWorld);player.position.set(0,0,0);car.position.copy(player.position);worldReady=true;window.__gla3dReady=true;setWorldView('3d');
+  world.add(practiceWorld);player.position.set(0,0,0);car.position.copy(player.position);startCampusMission(player.position);worldReady=true;window.__gla3dReady=true;setWorldView('3d');
 }
 async function start(){
   try{
