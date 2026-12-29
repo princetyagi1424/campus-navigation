@@ -1,4 +1,17 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
+let THREE;
+try {
+  THREE = await import('https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js');
+} catch (primaryError) {
+  try {
+    THREE = await import('https://unpkg.com/three@0.180.0/build/three.module.js');
+  } catch (fallbackError) {
+    const status=document.querySelector('#load-status'),overlay=document.querySelector('#loading-overlay'),notice=document.querySelector('#error-toast');
+    if(status)status.textContent='3D engine could not be loaded';
+    if(overlay)overlay.hidden=true;
+    if(notice){notice.hidden=false;notice.textContent='The 3D engine could not be downloaded from either free CDN. The 2D campus map remains available. Check your connection and reload Playtime to retry.';}
+    throw new Error('Unable to load Three.js from the configured free CDNs.',{cause:fallbackError});
+  }
+}
 
 // Campus reference point cross-checked against the GLA University Wikidata location.
 const CENTER = { lat: 27.605689, lon: 77.593325 };
