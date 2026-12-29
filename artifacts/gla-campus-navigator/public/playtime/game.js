@@ -266,13 +266,31 @@ function addCampus(elements) {
 }
 
 const player = new THREE.Group();
-const body = new THREE.Mesh(new THREE.CapsuleGeometry(.42,.9,4,8),new THREE.MeshStandardMaterial({color:'#1e5b8e',roughness:.72}));
-body.position.y=.95; body.castShadow=true; player.add(body);
-const head = new THREE.Mesh(new THREE.SphereGeometry(.25,14,12),new THREE.MeshStandardMaterial({color:'#c88f69'}));
-head.position.y=1.72; head.castShadow=true; player.add(head);
-const face = new THREE.Mesh(new THREE.BoxGeometry(.18,.08,.04),new THREE.MeshStandardMaterial({color:'#1a2430'}));
-face.position.set(0,1.73,-.22); player.add(face);
+const skinMat=new THREE.MeshStandardMaterial({color:'#b98261',roughness:.78});
+const shirtMat=new THREE.MeshStandardMaterial({color:'#17618b',roughness:.82});
+const trouserMat=new THREE.MeshStandardMaterial({color:'#202d40',roughness:.9});
+const shoeMat=new THREE.MeshStandardMaterial({color:'#e2e7e9',roughness:.8});
+const torso=new THREE.Mesh(new THREE.BoxGeometry(.72,.82,.4),shirtMat);
+torso.position.y=1.12;torso.castShadow=true;player.add(torso);
+const neck=new THREE.Mesh(new THREE.CylinderGeometry(.105,.12,.18,8),skinMat);neck.position.y=1.59;player.add(neck);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.245,16,14),skinMat);head.position.y=1.82;head.castShadow=true;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.25,14,8,0,Math.PI*2,0,Math.PI*.56),new THREE.MeshStandardMaterial({color:'#202329',roughness:1}));
+hair.position.y=1.91;hair.castShadow=true;player.add(hair);
+const face=new THREE.Mesh(new THREE.BoxGeometry(.17,.055,.035),new THREE.MeshStandardMaterial({color:'#17232e'}));face.position.set(0,1.81,-.232);player.add(face);
+const backpack=new THREE.Mesh(new THREE.BoxGeometry(.48,.56,.2),new THREE.MeshStandardMaterial({color:'#d49a38',roughness:.9}));backpack.position.set(0,1.15,.27);backpack.castShadow=true;player.add(backpack);
+function makeLimb(x,y,length,radius,material){
+  const pivot=new THREE.Group();pivot.position.set(x,y,0);
+  const limb=new THREE.Mesh(new THREE.CylinderGeometry(radius*.82,radius,length,8),material);
+  limb.position.y=-length/2;limb.castShadow=true;pivot.add(limb);player.add(pivot);return pivot;
+}
+const leftArm=makeLimb(-.43,1.42,.62,.115,skinMat),rightArm=makeLimb(.43,1.42,.62,.115,skinMat);
+const leftLeg=makeLimb(-.19,.72,.72,.14,trouserMat),rightLeg=makeLimb(.19,.72,.72,.14,trouserMat);
+for(const x of [-.19,.19]){
+  const shoe=new THREE.Mesh(new THREE.BoxGeometry(.24,.13,.38),shoeMat);shoe.position.set(x,.08,-.07);shoe.castShadow=true;player.add(shoe);
+}
 scene.add(player);
+let walkPhase=0;
+const carWheels=[];
 
 const car = new THREE.Group();
 const carBody = new THREE.Mesh(new THREE.BoxGeometry(2.05,.72,3.7),new THREE.MeshStandardMaterial({color:'#d84c3d',metalness:.25,roughness:.45}));
@@ -281,7 +299,7 @@ const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.55,.72,1.8),new THREE.MeshS
 cabin.position.set(0,1.38,-.25); cabin.castShadow=true; car.add(cabin);
 for(const x of [-.9,.9])for(const z of [-1.2,1.2]){
   const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.22,16),new THREE.MeshStandardMaterial({color:'#171a1e',roughness:1}));
-  wheel.rotation.z=Math.PI/2;wheel.position.set(x,.4,z);car.add(wheel);
+  wheel.rotation.z=Math.PI/2;wheel.position.set(x,.4,z);car.add(wheel);carWheels.push(wheel);
 }
 car.visible=false;scene.add(car);
 
@@ -344,7 +362,17 @@ function updateMovement(dt){
   if(forward){dx+=fwd.x;dz+=fwd.z}if(back){dx-=fwd.x;dz-=fwd.z}
   if(left){dx-=side.x;dz-=side.z}if(right){dx+=side.x;dz+=side.z}
   const len=Math.hypot(dx,dz);
-  if(len>0){dx=dx/len*speed;dz=dz/len*speed;const nextX=(vehicleMode?car:player).position.x+dx;const nextZ=(vehicleMode?car:player).position.z+dz;if(!collides(nextX,nextZ)){(vehicleMode?car:player).position.x=nextX;(vehicleMode?car:player).position.z=nextZ;} (vehicleMode?car:player).rotation.y=yaw;}
+  if(len>0){
+    dx=dx/len*speed;dz=dz/len*speed;
+    const target=vehicleMode?car:player,nextX=target.position.x+dx,nextZ=target.position.z+dz;
+    if(!collides(nextX,nextZ)){target.position.x=nextX;target.position.z=nextZ;}
+    target.rotation.y=yaw;
+    if(vehicleMode)carWheels.forEach(w=>w.rotation.x-=dt*8);
+  }
+  if(!vehicleMode){
+    if(len>0){walkPhase+=dt*10;leftLeg.rotation.x=Math.sin(walkPhase)*.48;rightLeg.rotation.x=-Math.sin(walkPhase)*.48;leftArm.rotation.x=-Math.sin(walkPhase)*.38;rightArm.rotation.x=Math.sin(walkPhase)*.38;torso.position.y=1.12+Math.abs(Math.sin(walkPhase*2))*.035;}
+    else{leftLeg.rotation.x*=.78;rightLeg.rotation.x*=.78;leftArm.rotation.x*=.78;rightArm.rotation.x*=.78;torso.position.y=1.12;}
+  }
 }
 function updateCamera(dt){
   const target=vehicleMode?car:player;
