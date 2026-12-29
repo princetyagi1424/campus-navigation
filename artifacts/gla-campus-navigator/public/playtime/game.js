@@ -125,6 +125,9 @@ const campusMaterials = {
 };
 const campusBoundaryLinePositions = [];
 const pitchOutlineLinePositions = [];
+// Road ribbons are merged by material and 160 m spatial cell. This keeps
+// draw calls bounded without turning the entire campus into one uncullable mesh.
+const pathGeometryBatches = new Map();
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: '#66845e', roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.08;
@@ -368,9 +371,13 @@ function addPath(element) {
     positions.push(left[i].x,left[i].y,left[i].z,right[i].x,right[i].y,right[i].z);
     if(i<cleanCoords.length-1){const base=i*2;indices.push(base,base+1,base+2,base+2,base+1,base+3);}
   }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const mat=foot?campusMaterials.footpath:campusMaterials.road;
-  const ribbon=new THREE.Mesh(geo,mat);ribbon.receiveShadow=true;world.add(ribbon);
+  const center=cleanCoords.reduce((sum,p)=>({x:sum.x+p.x/cleanCoords.length,z:sum.z+p.z/cleanCoords.length}),{x:0,z:0});
+  const tileX=Math.floor(center.x/160),tileZ=Math.floor(center.z/160),batchKey=tileX+':'+tileZ+':'+(foot?'foot':'road');
+  let batch=pathGeometryBatches.get(batchKey);
+  if(!batch){batch={positions:[],indices:[],foot};pathGeometryBatches.set(batchKey,batch);}
+  const vertexOffset=batch.positions.length/3;
+  batch.positions.push(...positions);
+  for(const index of indices)batch.indices.push(index+vertexOffset);
   if(['footway','path','pedestrian','steps','cycleway','living_street','residential','service'].includes(highway)){
     pedestrianRoutes.push(coords);
     for(const point of coords){const key=Math.round(point.x/3)+':'+Math.round(point.z/3);if(!pedestrianWaypointKeys.has(key)){pedestrianWaypointKeys.add(key);pedestrianWaypoints.push({x:point.x,z:point.z});}}
@@ -390,6 +397,21 @@ function addPath(element) {
     world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#8d9496',transparent:true,opacity:.42})));
   }
   pathCount++;
+}
+function flushPathGeometryBatches(){
+  for(const batch of pathGeometryBatches.values()){
+    if(!batch.positions.length||!batch.indices.length)continue;
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(batch.positions,3));
+    geometry.setIndex(batch.indices);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    const mesh=new THREE.Mesh(geometry,batch.foot?campusMaterials.footpath:campusMaterials.road);
+    mesh.receiveShadow=true;
+    world.add(mesh);
+  }
+  pathGeometryBatches.clear();
 }
 function addGreen(element,index){
   const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));
@@ -652,7 +674,7 @@ function addCampus(elements) {
   const nodes=elements.filter(e=>e.type==='node'&&e.tags&&e.tags.natural!=='tree'&&inCampus(e));
   const amenityWays=elements.filter(e=>e.type==='way'&&!e.tags?.building&&(e.tags?.shop||['bench','cafe','restaurant','fast_food','library','toilets','drinking_water','shelter'].includes(e.tags?.amenity))&&e.geometry?.length>=3&&inCampus(e));
   greens.forEach(addGreen);pitches.forEach(addPitch);parking.forEach(addParking);waters.forEach(addWater);
-  paths.forEach(addPath);buildings.forEach(addBuilding);flushGroundDetailLines();flushBuildingDetailLines();flushFacadeWindows();trees.forEach(addMappedTree);nodes.forEach(addCampusNode);
+  paths.forEach(addPath);flushPathGeometryBatches();buildings.forEach(addBuilding);flushGroundDetailLines();flushBuildingDetailLines();flushFacadeWindows();trees.forEach(addMappedTree);nodes.forEach(addCampusNode);
   amenityWays.forEach(element=>{const points=element.geometry;const lat=points.reduce((sum,p)=>sum+p.lat,0)/points.length,lon=points.reduce((sum,p)=>sum+p.lon,0)/points.length;addCampusNode({type:'way',id:element.id,lat,lon,tags:element.tags});});
   scatterGreenery();
   startCampusTraffic();
