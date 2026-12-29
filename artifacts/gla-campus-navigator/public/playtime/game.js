@@ -842,9 +842,9 @@ function updateAmbientStudents(dt){
       npc.group.rotation.y+=Math.max(-dt*3.8,Math.min(dt*3.8,yawDelta));
       npc.phase+=dt*5;npc.legL.rotation.x=Math.sin(npc.phase)*.42;npc.legR.rotation.x=-Math.sin(npc.phase)*.42;
       npc.armL.rotation.x=-Math.sin(npc.phase)*.24;npc.armR.rotation.x=Math.sin(npc.phase)*.24;
-    }else if(collides(nx,nz)){
+    }else if(collides(nx,nz)||!insidePlayableArea(nx,nz)){
       // A blocked waypoint should not pin an NPC forever. Try the next route
-      // point after a short pause; boundary failures use the same recovery.
+      // point after a short pause, including when a route reaches the boundary.
       npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.45;
     }else{
       npc.wait=.12;
