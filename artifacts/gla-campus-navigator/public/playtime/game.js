@@ -196,8 +196,18 @@ function makeFootprintShape(points) {
   shape.closePath();
   return shape;
 }
+function roofMaterialProperties(tags) {
+  const material=String(tags['roof:material']||tags['building:material']||'').toLowerCase();
+  // Only mapped material tags influence the finish; unknown values stay neutral.
+  if(/metal|steel|aluminium|copper|zinc/.test(material))return {roughness:.42,metalness:.28};
+  if(/glass/.test(material))return {roughness:.24,metalness:.08};
+  if(/slate|tile|shingle/.test(material))return {roughness:.78,metalness:.02};
+  if(/concrete|cement|gravel|asphalt|bitumen/.test(material))return {roughness:.94,metalness:0};
+  return {roughness:.88,metalness:0};
+}
 function addBuildingRoof(points, height, tags) {
-  const roof = new THREE.Mesh(new THREE.ShapeGeometry(makeFootprintShape(points)),new THREE.MeshStandardMaterial({color:tags['roof:colour']||tags['roof:color']||'#a9aaa5',roughness:.9,side:THREE.DoubleSide}));
+  const finish=roofMaterialProperties(tags);
+  const roof = new THREE.Mesh(new THREE.ShapeGeometry(makeFootprintShape(points)),new THREE.MeshStandardMaterial({color:tags['roof:colour']||tags['roof:color']||'#a9aaa5',...finish,side:THREE.DoubleSide}));
   roof.rotation.x=-Math.PI/2;roof.position.y=height+.035;roof.receiveShadow=true;world.add(roof);
   if(!tags.roof||['flat','terrace'].includes(String(tags.roof).toLowerCase())){
     const edge=points.map(p=>new THREE.Vector3(p.x,height+.32,p.z));edge.push(edge[0].clone());
