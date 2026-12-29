@@ -86,8 +86,25 @@ const sun = new THREE.DirectionalLight(0xfff1d7, 2.5);
 sun.position.set(-120, 180, 90);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -240; sun.shadow.camera.right = 240; sun.shadow.camera.top = 240; sun.shadow.camera.bottom = -240;
-scene.add(sun);
+// Keep the shadow camera around the active player instead of wasting its
+// resolution across the entire campus. A snapped focus limits shadow shimmer.
+sun.shadow.camera.left = -110; sun.shadow.camera.right = 110;
+sun.shadow.camera.top = 110; sun.shadow.camera.bottom = -110;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 420;
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.00012;
+sun.shadow.normalBias = 0.025;
+scene.add(sun,sun.target);
+let shadowFocusX=Infinity,shadowFocusZ=Infinity;
+function updateLocalShadowFocus() {
+  if(!renderer.shadowMap.enabled)return;
+  const target=vehicleMode?car:player;
+  const x=Math.round(target.position.x/8)*8,z=Math.round(target.position.z/8)*8;
+  if(x===shadowFocusX&&z===shadowFocusZ)return;
+  shadowFocusX=x;shadowFocusZ=z;
+  sun.target.position.set(x,0,z);
+  sun.position.set(x-120,180,z+90);
+}
 
 const world = new THREE.Group();
 scene.add(world);
@@ -1074,7 +1091,7 @@ function updateCamera(dt){
   camera.lookAt(focus);
 }
 let lastTime=performance.now();
-let qualityWindowStart=lastTime,qualityFrameCount=0,qualityLevel=0;
+let qualityWindowStart=lastTime,qualityFrameCount=0,qualityLevel=0,lastStatsPublish=0;
 function updateRenderQuality(now){
   qualityFrameCount++;
   const elapsed=now-qualityWindowStart;
@@ -1099,7 +1116,22 @@ function animate(now){
   }
   updateRenderQuality(now);
   if(worldReady){updateCampusClock(dt);updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCampusTraffic(dt);updateNpcProximity();updateCamera(dt);}
+  updateLocalShadowFocus();
   renderer.render(scene,camera);
+  // Lightweight diagnostics are exposed for real-device profiling without
+  // adding a permanent HUD or extra render pass.
+  if(worldReady&&now-lastStatsPublish>=2000){
+    lastStatsPublish=now;
+    window.__gla3dStats={
+      fps:Math.round(qualityFrameCount*1000/Math.max(1,now-qualityWindowStart)),
+      qualityLevel,
+      drawCalls:renderer.info.render.calls,
+      triangles:renderer.info.render.triangles,
+      geometries:renderer.info.memory.geometries,
+      textures:renderer.info.memory.textures,
+      shadows:renderer.shadowMap.enabled
+    };
+  }
 }
 requestAnimationFrame(animate);
 
