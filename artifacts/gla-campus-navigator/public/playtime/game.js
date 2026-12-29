@@ -72,6 +72,7 @@ const collisionPolygons = [];
 const pedestrianWaypoints = [];
 const campusBenches = [];
 const campusPOIs = [];
+const campusPOIObjects = [];
 const roadRoutes = [];
 const trafficVehicles = [];
 const greenPolygons = [];
@@ -326,7 +327,7 @@ function addCampusNode(element){
     const sign=new THREE.Mesh(new THREE.BoxGeometry(1.35,.62,.12),new THREE.MeshStandardMaterial({color:baseColor,roughness:.7}));sign.position.y=1.65;group.add(sign);
     if(label){const c=document.createElement('canvas');c.width=384;c.height=96;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.font='bold 30px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label.slice(0,22),192,48,350);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const textMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.22,.3),new THREE.MeshBasicMaterial({map:tex,transparent:true}));textMesh.position.set(0,1.67,.071);group.add(textMesh);}
   }
-  if(group.children.length){world.add(group);campusPOIs.push({kind,label,x:point.x,z:point.z});}
+  if(group.children.length){group.userData.poi={kind,label,x:point.x,z:point.z};world.add(group);campusPOIs.push({kind,label,x:point.x,z:point.z});campusPOIObjects.push(group);}
 }
 function addMappedTree(element){
   if(!Number.isFinite(element.lat)||!Number.isFinite(element.lon))return;
@@ -740,8 +741,17 @@ function selectBuilding(event){
   pointerNdc.x=((event.clientX-rect.left)/rect.width)*2-1;
   pointerNdc.y=-((event.clientY-rect.top)/rect.height)*2+1;
   raycaster.setFromCamera(pointerNdc,camera);
-  const hit=raycaster.intersectObjects(buildingMeshes,false)[0];
+  const hit=raycaster.intersectObjects([...buildingMeshes,...campusPOIObjects],true)[0];
   if(hit){
+    let poiRoot=hit.object;
+    while(poiRoot&&poiRoot!==world&&!poiRoot.userData?.poi)poiRoot=poiRoot.parent;
+    if(poiRoot?.userData?.poi){
+      const poi=poiRoot.userData.poi,kind=poi.kind==='bench'?'Campus bench':poi.kind==='street_lamp'?'Street light':poi.kind==='bus_stop'?'Bus stop':poi.kind==='shop'?'Campus shop':poi.kind.replaceAll('_',' ');
+      placeName.textContent=poi.label||kind.replace(/\\b\\w/g,c=>c.toUpperCase());
+      selectedInfo.textContent='Mapped OpenStreetMap campus feature · '+kind+' · exact mapped point.';
+      buildingPhotoWrap.hidden=true;return;
+    }
+    if(!buildingMeshes.includes(hit.object))return;
     selectedMesh=hit.object;
     const info=selectedMesh.userData;
     placeName.textContent=info.name;
