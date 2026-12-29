@@ -470,7 +470,7 @@ function updateCampusTraffic(dt){
     }
     if(!a||!b)continue;
     const x=a.x+(b.x-a.x)*vehicle.t,z=a.z+(b.z-a.z)*vehicle.t;
-    if(!collides(x,z,1.2)){vehicle.group.position.set(x,0,z);vehicle.group.rotation.y=Math.atan2((b.x-a.x)*vehicle.direction,-(b.z-a.z)*vehicle.direction);vehicle.wheels.forEach(w=>w.rotation.x-=dt*vehicle.speed*2.5);}
+    if(insidePlayableArea(x,z)&&!collides(x,z,1.2)){vehicle.group.position.set(x,0,z);vehicle.group.rotation.y=Math.atan2((b.x-a.x)*vehicle.direction,-(b.z-a.z)*vehicle.direction);vehicle.wheels.forEach(w=>w.rotation.x-=dt*vehicle.speed*2.5);}
   }
 }
 function addCampus(elements) {
@@ -737,7 +737,7 @@ function updateAmbientStudents(dt){
     const activityFactor=campusActivityPeriod==='Break'?1.08:campusActivityPeriod==='Classes'?.82:campusActivityPeriod==='Dispersal'?1.12:1;
     const step=Math.min(distance,npc.speed*activityFactor*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
     const tooClose=ambientStudents.some(other=>other!==npc&&Math.hypot(other.group.position.x-nx,other.group.position.z-nz)<.85);
-    if(!collides(nx,nz)&&!tooClose){
+    if(insidePlayableArea(nx,nz)&&!collides(nx,nz)&&!tooClose){
       npc.group.position.x=nx;npc.group.position.z=nz;npc.group.rotation.y=Math.atan2(dx,-dz);
       npc.phase+=dt*5;npc.legL.rotation.x=Math.sin(npc.phase)*.42;npc.legR.rotation.x=-Math.sin(npc.phase)*.42;
       npc.armL.rotation.x=-Math.sin(npc.phase)*.24;npc.armR.rotation.x=Math.sin(npc.phase)*.24;
@@ -828,6 +828,12 @@ function selectBuilding(event){
     }else{buildingPhotoWrap.hidden=true;buildingPhoto.removeAttribute('src');}
   }
 }
+function insidePlayableArea(x,z){
+  if(campusBoundaryPolygons.length)return campusBoundaryPolygons.some(poly=>pointInPolygon({x,z},poly));
+  const west=localPoint(CENTER.lat,BOUNDS.west).x,east=localPoint(CENTER.lat,BOUNDS.east).x;
+  const north=localPoint(BOUNDS.north,CENTER.lon).z,south=localPoint(BOUNDS.south,CENTER.lon).z;
+  return x>=Math.min(west,east)+8&&x<=Math.max(west,east)-8&&z>=Math.min(north,south)+8&&z<=Math.max(north,south)-8;
+}
 function collides(x,z,radius=.72){
   const p={x,z},nearby=new Set();
   const minX=Math.floor((x-radius)/COLLISION_CELL_SIZE),maxX=Math.floor((x+radius)/COLLISION_CELL_SIZE);
@@ -872,7 +878,7 @@ function updateMovement(dt){
     dx=dx/len*speed;dz=dz/len*speed;
     const target=vehicleMode?car:player,nextX=target.position.x+dx,nextZ=target.position.z+dz;
     const npcBlocked=ambientStudents.some(npc=>Math.hypot(npc.group.position.x-nextX,npc.group.position.z-nextZ)<(vehicleMode?1.8:.82));
-    if(!npcBlocked&&!collides(nextX,nextZ,vehicleMode?1.45:.58)){target.position.x=nextX;target.position.z=nextZ;}
+    if(!npcBlocked&&insidePlayableArea(nextX,nextZ)&&!collides(nextX,nextZ,vehicleMode?1.45:.58)){target.position.x=nextX;target.position.z=nextZ;}
     target.rotation.y=yaw;
     if(vehicleMode)carWheels.forEach(w=>w.rotation.x-=dt*8);
   }
@@ -941,13 +947,13 @@ window.addEventListener('resize',()=>{
 });
 
 function findOpenSpawn(origin){
-  if(!collides(origin.x,origin.z))return origin;
+  if(insidePlayableArea(origin.x,origin.z)&&!collides(origin.x,origin.z))return origin;
   for(let radius=5;radius<=140;radius+=5){
     const samples=Math.max(12,Math.ceil(radius*1.2));
     for(let i=0;i<samples;i++){
       const angle=i/samples*Math.PI*2;
       const candidate={x:origin.x+Math.cos(angle)*radius,z:origin.z+Math.sin(angle)*radius};
-      if(!collides(candidate.x,candidate.z))return candidate;
+      if(insidePlayableArea(candidate.x,candidate.z)&&!collides(candidate.x,candidate.z))return candidate;
     }
   }
   return origin;
