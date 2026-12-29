@@ -48,7 +48,20 @@ const placeName = document.querySelector('#place-name');
 const errorToast = document.querySelector('#error-toast');
 const modeLabel = document.querySelector('#mode-label');
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: innerWidth >= 760, powerPreference: innerWidth < 760 ? 'low-power' : 'high-performance', failIfMajorPerformanceCaveat: false });
+} catch (firstRendererError) {
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false });
+  } catch (rendererError) {
+    const overlay=document.querySelector('#loading-overlay'),notice=document.querySelector('#error-toast'),status=document.querySelector('#load-status');
+    if(overlay)overlay.hidden=true;
+    if(status)status.textContent='This device could not start WebGL';
+    if(notice){notice.hidden=false;notice.textContent='This browser or device could not create a WebGL graphics context. The 2D campus map is still available. Try another browser, close heavy tabs or update the device graphics driver.';}
+    throw rendererError;
+  }
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.15 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = innerWidth >= 760;
@@ -56,6 +69,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
+canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();const notice=document.querySelector('#error-toast');if(notice){notice.hidden=false;notice.textContent='The 3D graphics context was lost. Reload Playtime to restore the game; the 2D campus map remains available.';}});
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bc4df');
