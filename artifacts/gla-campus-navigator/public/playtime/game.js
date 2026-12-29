@@ -545,7 +545,9 @@ function startAmbientStudents(origin){
   nearbyNpc=null;activeNpc=null;if(npcPrompt)npcPrompt.hidden=true;if(npcDialogue)npcDialogue.hidden=true;
   const count=innerWidth<760?8:12;
   for(let i=0;i<count;i++){
-    const angle=i/count*Math.PI*2,spawn=findOpenSpawn({x:origin.x+Math.cos(angle)*10,z:origin.z+Math.sin(angle)*10});
+    const angle=i/count*Math.PI*2,desired={x:origin.x+Math.cos(angle)*10,z:origin.z+Math.sin(angle)*10};
+    const nearestPath=pedestrianWaypoints.map(point=>({point,distance:Math.hypot(point.x-desired.x,point.z-desired.z)})).filter(item=>item.distance<24&&!collides(item.point.x,item.point.z)).sort((x,y)=>x.distance-y.distance)[0];
+    const spawn=nearestPath?nearestPath.point:findOpenSpawn(desired);
     if(Math.hypot(spawn.x-origin.x,spawn.z-origin.z)<3)continue;
     makeStudent(i,spawn);
   }
@@ -655,6 +657,7 @@ function toggleVehicle(){
   buildingPhotoWrap.hidden=true;
 }
 function updateMovement(dt){
+  if(activeNpc)return;
   const forward=keys.has('w')||keys.has('arrowup')||touch.has('forward');
   const back=keys.has('s')||keys.has('arrowdown')||touch.has('back');
   const left=keys.has('a')||keys.has('arrowleft')||touch.has('left');
