@@ -591,6 +591,7 @@ async function start(){
     const start=findOpenSpawn(localPoint(27.605689,77.593325));
     player.position.set(start.x,0,start.z);
     car.position.copy(player.position);
+    startCampusMission(start);
     worldReady=true;
     window.__gla3dReady = true;
     setWorldView('3d');
