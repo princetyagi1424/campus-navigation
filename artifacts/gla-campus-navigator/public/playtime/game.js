@@ -104,6 +104,7 @@ const collisionGrid = new Map();
 const COLLISION_CELL_SIZE = 50;
 const pedestrianWaypoints = [];
 const pedestrianWaypointKeys = new Set();
+const pedestrianRoutes = [];
 const campusBenches = [];
 const campusPOIs = [];
 const campusBoundaryPolygons = [];
@@ -280,6 +281,7 @@ function addPath(element) {
   const mat=new THREE.MeshStandardMaterial({color:foot?'#b9b4a5':'#626b70',roughness:1,side:THREE.DoubleSide});
   const ribbon=new THREE.Mesh(geo,mat);ribbon.receiveShadow=true;world.add(ribbon);
   if(['footway','path','pedestrian','steps','cycleway','living_street','residential','service'].includes(highway)){
+    pedestrianRoutes.push(coords);
     for(const point of coords){const key=Math.round(point.x/3)+':'+Math.round(point.z/3);if(!pedestrianWaypointKeys.has(key)){pedestrianWaypointKeys.add(key);pedestrianWaypoints.push({x:point.x,z:point.z});}}
   }
   const points=coords.map(p=>new THREE.Vector3(p.x,.045,p.z));
@@ -649,7 +651,7 @@ const npcDialogueClose=document.querySelector('#npc-dialogue-close');
 const campusClockLabel=document.querySelector('#campus-clock');
 let campusClockMinutes=9*60,campusClockCarry=0,campusActivityPeriod='Morning';
 function updateCampusClock(dt){
-  campusClockCarry+=dt*12;
+  campusClockCarry+=dt*.2;
   if(campusClockCarry>=1){const minutes=Math.floor(campusClockCarry);campusClockCarry-=minutes;campusClockMinutes=(campusClockMinutes+minutes)%(24*60);}
   const hour=Math.floor(campusClockMinutes/60),minute=campusClockMinutes%60;
   campusActivityPeriod=hour<10?'Arrival':hour<13?'Classes':hour<14?'Break':hour<17?'Afternoon':hour<19?'Dispersal':'Evening';
@@ -657,23 +659,33 @@ function updateCampusClock(dt){
 }
 let nearbyNpc=null,activeNpc=null,dialogueLine=0;
 function npcRoute(origin,index){
-  const candidates=pedestrianWaypoints
-    .map(point=>({point,distance:Math.hypot(point.x-origin.x,point.z-origin.z)}))
-    .filter(item=>item.distance<150&&!collides(item.point.x,item.point.z))
-    .sort((a,b)=>a.distance-b.distance);
-  if(candidates.length>=3){
-    const chosen=[];
-    for(const item of candidates){
-      if(chosen.every(p=>Math.hypot(p.x-item.point.x,p.z-item.point.z)>12))chosen.push(item.point);
-      if(chosen.length===3)break;
+  const routeChoices=pedestrianRoutes.map(route=>{
+    let bestIndex=0,bestDistance=Infinity;
+    for(let i=0;i<route.length;i++){
+      const distance=Math.hypot(route[i].x-origin.x,route[i].z-origin.z);
+      if(distance<bestDistance){bestDistance=distance;bestIndex=i;}
     }
-    if(chosen.length===3){
+    return {route,bestIndex,distance:bestDistance};
+  }).filter(item=>item.distance<120&&item.route.length>=3).sort((a,b)=>a.distance-b.distance);
+  if(routeChoices.length){
+    const best=routeChoices[0],direction=best.bestIndex<=best.route.length-3?1:-1,chosen=[];
+    for(let i=best.bestIndex;i>=0&&i<best.route.length&&chosen.length<3;i+=direction){
+      const point=best.route[i];
+      if(!chosen.length||Math.hypot(point.x-chosen[chosen.length-1].x,point.z-chosen[chosen.length-1].z)>2.5)chosen.push(point);
+    }
+    if(chosen.length>=2){
       if(index%3===0&&campusBenches.length){
         const bench=campusBenches.map(p=>({point:p,distance:Math.hypot(p.x-origin.x,p.z-origin.z)})).filter(item=>item.distance>8&&item.distance<100&&!collides(item.point.x,item.point.z)).sort((a,b)=>a.distance-b.distance)[0];
-        if(bench)return [chosen[0],chosen[1],{x:bench.point.x,z:bench.point.z,rest:true}];
+        if(bench)chosen.push({x:bench.point.x,z:bench.point.z,rest:true});
       }
       return chosen;
     }
+  }
+  const candidates=pedestrianWaypoints.map(point=>({point,distance:Math.hypot(point.x-origin.x,point.z-origin.z)})).filter(item=>item.distance<150&&!collides(item.point.x,item.point.z)).sort((a,b)=>a.distance-b.distance);
+  if(candidates.length>=3){
+    const chosen=[];
+    for(const item of candidates){if(chosen.every(p=>Math.hypot(p.x-item.point.x,p.z-item.point.z)>12))chosen.push(item.point);if(chosen.length===3)break;}
+    if(chosen.length===3)return chosen;
   }
   const angle=index/12*Math.PI*2,radius=13+(index%4)*5;
   return [0,1,2].map(step=>findOpenSpawn({x:origin.x+Math.cos(angle+step*2.05)*radius,z:origin.z+Math.sin(angle+step*2.05)*radius}));
