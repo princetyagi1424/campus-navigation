@@ -775,11 +775,23 @@ function setNpcSitting(npc,sitting){
   npc.legL.rotation.x=sitting?1.12:0;npc.legR.rotation.x=sitting?1.12:0;
   npc.armL.rotation.x=sitting?-.5:0;npc.armR.rotation.x=sitting?-.5:0;
 }
+function settleNpcPose(npc,dt,keepGesture=false){
+  const blend=1-Math.exp(-dt*10),legTarget=npc.isSitting?1.12:0,armTarget=npc.isSitting?-.5:0;
+  npc.legL.rotation.x+=(legTarget-npc.legL.rotation.x)*blend;
+  npc.legR.rotation.x+=(legTarget-npc.legR.rotation.x)*blend;
+  npc.armL.rotation.x+=(armTarget-npc.armL.rotation.x)*blend;
+  npc.armR.rotation.x+=(armTarget-npc.armR.rotation.x)*blend;
+  if(!keepGesture){
+    npc.armL.rotation.z+=(0-npc.armL.rotation.z)*blend;
+    npc.armR.rotation.z+=(0-npc.armR.rotation.z)*blend;
+  }
+}
 function updateAmbientStudents(dt){
   const crowdRadius=2.45,playerTarget=vehicleMode?car:player;
   for(const npc of ambientStudents){
-    if(npc===activeNpc){npc.group.lookAt(player.position.x,0,player.position.z);continue;}
+    if(npc===activeNpc){settleNpcPose(npc,dt);npc.group.lookAt(player.position.x,0,player.position.z);continue;}
     if(npc.socialTime>0){
+      settleNpcPose(npc,dt,true);
       npc.socialTime-=dt;
       if(npc.socialWith){
         npc.group.lookAt(npc.socialWith.group.position.x,0,npc.socialWith.group.position.z);
@@ -797,7 +809,7 @@ function updateAmbientStudents(dt){
       continue;
     }
     npc.socialCooldown=Math.max(0,npc.socialCooldown-dt);
-    if(npc.wait>0){npc.wait-=dt;if(npc.wait<=0&&npc.isSitting)setNpcSitting(npc,false);continue;}
+    if(npc.wait>0){settleNpcPose(npc,dt);npc.wait-=dt;if(npc.wait<=0&&npc.isSitting)setNpcSitting(npc,false);continue;}
     if(npc.socialCooldown===0&&!npc.socialWith){
       const partner=ambientStudents.find(other=>other!==npc&&other!==activeNpc&&!other.socialWith&&other.socialTime<=0&&
         Math.hypot(other.group.position.x-npc.group.position.x,other.group.position.z-npc.group.position.z)<3.8);
