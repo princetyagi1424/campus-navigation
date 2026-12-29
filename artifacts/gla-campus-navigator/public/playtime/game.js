@@ -697,26 +697,41 @@ function npcRoute(origin,index){
   }).filter(item=>item.distance<120&&item.route.length>=3).sort((a,b)=>a.distance-b.distance);
   if(routeChoices.length){
     const best=routeChoices[0],direction=best.bestIndex<=best.route.length-3?1:-1,chosen=[];
-    for(let i=best.bestIndex;i>=0&&i<best.route.length&&chosen.length<3;i+=direction){
-      const point=best.route[i];
-      if(!chosen.length||Math.hypot(point.x-chosen[chosen.length-1].x,point.z-chosen[chosen.length-1].z)>2.5)chosen.push(point);
+    // Follow a meaningful stretch of the mapped path, not only three nearby
+    // vertices. Add the reverse leg when close to a short polyline endpoint.
+    for(let pass=0;pass<2&&chosen.length<6;pass++){
+      const dir=pass===0?direction:-direction;
+      const start=pass===0?best.bestIndex:best.bestIndex-dir;
+      for(let i=start;i>=0&&i<best.route.length&&chosen.length<6;i+=dir){
+        const point=best.route[i],last=chosen[chosen.length-1];
+        if(!last||Math.hypot(point.x-last.x,point.z-last.z)>3.5)chosen.push(point);
+      }
     }
-    if(chosen.length>=2){
+    if(chosen.length>=3){
       if(index%3===0&&campusBenches.length){
-        const bench=campusBenches.map(p=>({point:p,distance:Math.hypot(p.x-origin.x,p.z-origin.z)})).filter(item=>item.distance>8&&item.distance<100&&!collides(item.point.x,item.point.z)).sort((a,b)=>a.distance-b.distance)[0];
-        if(bench)chosen.push({x:bench.point.x,z:bench.point.z,rest:true});
+        const bench=campusBenches.map(p=>({point:p,distance:Math.hypot(p.x-origin.x,p.z-origin.z)}))
+          .filter(item=>item.distance>8&&item.distance<100&&!collides(item.point.x,item.point.z))
+          .sort((a,b)=>a.distance-b.distance)[0];
+        if(bench&&chosen.length<7)chosen.push({x:bench.point.x,z:bench.point.z,rest:true});
       }
       return chosen;
     }
   }
-  const candidates=pedestrianWaypoints.map(point=>({point,distance:Math.hypot(point.x-origin.x,point.z-origin.z)})).filter(item=>item.distance<150&&!collides(item.point.x,item.point.z)).sort((a,b)=>a.distance-b.distance);
-  if(candidates.length>=3){
+  const candidates=pedestrianWaypoints.map(point=>({point,distance:Math.hypot(point.x-origin.x,point.z-origin.z)}))
+    .filter(item=>item.distance<150&&!collides(item.point.x,item.point.z)).sort((a,b)=>a.distance-b.distance);
+  if(candidates.length>=4){
     const chosen=[];
-    for(const item of candidates){if(chosen.every(p=>Math.hypot(p.x-item.point.x,p.z-item.point.z)>12))chosen.push(item.point);if(chosen.length===3)break;}
-    if(chosen.length===3)return chosen;
+    for(const item of candidates){
+      if(chosen.every(p=>Math.hypot(p.x-item.point.x,p.z-item.point.z)>14))chosen.push(item.point);
+      if(chosen.length===6)break;
+    }
+    if(chosen.length>=4)return chosen;
   }
-  const angle=index/12*Math.PI*2,radius=13+(index%4)*5;
-  return [0,1,2].map(step=>findOpenSpawn({x:origin.x+Math.cos(angle+step*2.05)*radius,z:origin.z+Math.sin(angle+step*2.05)*radius}));
+  const angle=index/12*Math.PI*2,radius=18+(index%4)*6;
+  return [0,1,2,3].map(step=>findOpenSpawn({
+    x:origin.x+Math.cos(angle+step*1.57)*radius,
+    z:origin.z+Math.sin(angle+step*1.57)*radius
+  }));
 }
 function makeStudent(index,origin){
   const config=npcRoles[npcRoleOrder[index%npcRoleOrder.length]],group=new THREE.Group();
@@ -761,19 +776,35 @@ function setNpcSitting(npc,sitting){
   npc.armL.rotation.x=sitting?-.5:0;npc.armR.rotation.x=sitting?-.5:0;
 }
 function updateAmbientStudents(dt){
+  const crowdRadius=2.45,playerTarget=vehicleMode?car:player;
   for(const npc of ambientStudents){
     if(npc===activeNpc){npc.group.lookAt(player.position.x,0,player.position.z);continue;}
     if(npc.socialTime>0){
       npc.socialTime-=dt;
-      if(npc.socialWith){npc.group.lookAt(npc.socialWith.group.position.x,0,npc.socialWith.group.position.z);npc.armL.rotation.z=Math.sin(performance.now()*.006)*.42-.35;npc.armR.rotation.z=-Math.sin(performance.now()*.006)*.35+.25;}
-      if(npc.socialTime<=0){const partner=npc.socialWith;npc.socialWith=null;npc.armL.rotation.z=0;npc.armR.rotation.z=0;if(partner&&partner.socialWith===npc){partner.socialWith=null;partner.socialTime=0;partner.socialCooldown=15;partner.armL.rotation.z=0;partner.armR.rotation.z=0;}npc.socialCooldown=15;}
+      if(npc.socialWith){
+        npc.group.lookAt(npc.socialWith.group.position.x,0,npc.socialWith.group.position.z);
+        npc.armL.rotation.z=Math.sin(performance.now()*.006)*.42-.35;
+        npc.armR.rotation.z=-Math.sin(performance.now()*.006)*.35+.25;
+      }
+      if(npc.socialTime<=0){
+        const partner=npc.socialWith;npc.socialWith=null;npc.armL.rotation.z=0;npc.armR.rotation.z=0;
+        if(partner&&partner.socialWith===npc){
+          partner.socialWith=null;partner.socialTime=0;partner.socialCooldown=15;
+          partner.armL.rotation.z=0;partner.armR.rotation.z=0;
+        }
+        npc.socialCooldown=15;
+      }
       continue;
     }
     npc.socialCooldown=Math.max(0,npc.socialCooldown-dt);
     if(npc.wait>0){npc.wait-=dt;if(npc.wait<=0&&npc.isSitting)setNpcSitting(npc,false);continue;}
     if(npc.socialCooldown===0&&!npc.socialWith){
-      const partner=ambientStudents.find(other=>other!==npc&&other!==activeNpc&&!other.socialWith&&other.socialTime<=0&&Math.hypot(other.group.position.x-npc.group.position.x,other.group.position.z-npc.group.position.z)<3.8);
-      if(partner){npc.socialWith=partner;partner.socialWith=npc;npc.socialTime=partner.socialTime=3.2+Math.random()*2.2;npc.wait=partner.wait=0;continue;}
+      const partner=ambientStudents.find(other=>other!==npc&&other!==activeNpc&&!other.socialWith&&other.socialTime<=0&&
+        Math.hypot(other.group.position.x-npc.group.position.x,other.group.position.z-npc.group.position.z)<3.8);
+      if(partner){
+        npc.socialWith=partner;partner.socialWith=npc;
+        npc.socialTime=partner.socialTime=3.2+Math.random()*2.2;npc.wait=partner.wait=0;continue;
+      }
     }
     const destination=npc.destinations[npc.target],dx=destination.x-npc.group.position.x,dz=destination.z-npc.group.position.z,distance=Math.hypot(dx,dz);
     if(distance<1.1){
@@ -782,14 +813,42 @@ function updateAmbientStudents(dt){
       npc.target=(npc.target+1)%npc.destinations.length;continue;
     }
     const activityFactor=campusActivityPeriod==='Break'?1.08:campusActivityPeriod==='Classes'?.82:campusActivityPeriod==='Dispersal'?1.12:1;
-    const step=Math.min(distance,npc.speed*activityFactor*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
-    const tooClose=ambientStudents.some(other=>other!==npc&&Math.hypot(other.group.position.x-nx,other.group.position.z-nz)<.85);
-    if(insidePlayableArea(nx,nz)&&!collides(nx,nz)&&!tooClose){
-      npc.group.position.x=nx;npc.group.position.z=nz;npc.group.rotation.y=Math.atan2(dx,-dz);
+    let steerX=dx/(distance||1),steerZ=dz/(distance||1),separationX=0,separationZ=0;
+    for(const other of ambientStudents){
+      if(other===npc)continue;
+      const ox=npc.group.position.x-other.group.position.x,oz=npc.group.position.z-other.group.position.z,near=Math.hypot(ox,oz);
+      if(near>0.001&&near<crowdRadius){
+        const weight=(crowdRadius-near)/crowdRadius;
+        separationX+=ox/near*weight;separationZ+=oz/near*weight;
+      }
+    }
+    // Characters yield a little space around the player/vehicle while keeping
+    // the dialogue interaction radius usable.
+    const px=npc.group.position.x-playerTarget.position.x,pz=npc.group.position.z-playerTarget.position.z,playerDistance=Math.hypot(px,pz);
+    if(playerDistance>0.001&&playerDistance<2.1){
+      const weight=(2.1-playerDistance)/2.1;
+      separationX+=px/playerDistance*weight*1.25;separationZ+=pz/playerDistance*weight*1.25;
+    }
+    const separationLength=Math.hypot(separationX,separationZ);
+    if(separationLength>0){
+      steerX+=separationX/separationLength*.9;steerZ+=separationZ/separationLength*.9;
+    }
+    const steerLength=Math.hypot(steerX,steerZ)||1;
+    steerX/=steerLength;steerZ/=steerLength;
+    const step=Math.min(distance,npc.speed*activityFactor*dt),nx=npc.group.position.x+steerX*step,nz=npc.group.position.z+steerZ*step;
+    if(insidePlayableArea(nx,nz)&&!collides(nx,nz)){
+      npc.group.position.x=nx;npc.group.position.z=nz;
+      const desiredYaw=Math.atan2(steerX,-steerZ),yawDelta=Math.atan2(Math.sin(desiredYaw-npc.group.rotation.y),Math.cos(desiredYaw-npc.group.rotation.y));
+      npc.group.rotation.y+=Math.max(-dt*3.8,Math.min(dt*3.8,yawDelta));
       npc.phase+=dt*5;npc.legL.rotation.x=Math.sin(npc.phase)*.42;npc.legR.rotation.x=-Math.sin(npc.phase)*.42;
       npc.armL.rotation.x=-Math.sin(npc.phase)*.24;npc.armR.rotation.x=Math.sin(npc.phase)*.24;
-    }else if(collides(nx,nz)){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.6;}
-    else{npc.wait=.22;}
+    }else if(collides(nx,nz)){
+      // A blocked waypoint should not pin an NPC forever. Try the next route
+      // point after a short pause; boundary failures use the same recovery.
+      npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.45;
+    }else{
+      npc.wait=.12;
+    }
   }
 }
 function updateNpcProximity(){
