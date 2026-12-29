@@ -85,3 +85,6 @@
 /* In-map preview is intentionally clean; gameplay HUD and touch controls appear only in 3D mode. */
 body:not(.world-3d-active) .mission-card,body:not(.world-3d-active) .map-card,body:not(.world-3d-active) .quest-panel,body:not(.world-3d-active) .game-toast,body:not(.world-3d-active) .npc-prompt,body:not(.world-3d-active) .npc-dialogue,body:not(.world-3d-active) .help-pill,body:not(.world-3d-active) .touch-controls,body:not(.world-3d-active) .bottom-note{display:none!important}
 @media(prefers-reduced-motion:reduce){.loader,.quest-track span,.game-toast{animation:none!important;transition:none!important}}
+
+/* Touch-first tablets and landscape phones also receive the on-screen movement controls. */
+@media(hover:none) and (pointer:coarse){.touch-controls{display:flex}.touch-controls button{min-width:44px;min-height:44px}}
