@@ -475,6 +475,7 @@ function updateMission(dt,now){
   });
 }
 const ambientStudents=[];
+const npcRoleOrder=[0,1,2,3,4,5,6,9,7,8,1,4];
 const npcRoles=[
   {role:'Student',color:0x3d7db5,dialogue:['Hi! I am heading to my next class.','The campus paths make it easier to get around.','I usually meet friends between lectures.']},
   {role:'Student',color:0xc16d4d,dialogue:['Hey! Have you explored the campus yet?','The open areas are good places to take a break.','See you around campus!']},
@@ -526,7 +527,7 @@ function npcRoute(origin,index){
   return [0,1,2].map(step=>findOpenSpawn({x:origin.x+Math.cos(angle+step*2.05)*radius,z:origin.z+Math.sin(angle+step*2.05)*radius}));
 }
 function makeStudent(index,origin){
-  const config=npcRoles[index%npcRoles.length],group=new THREE.Group();
+  const config=npcRoles[npcRoleOrder[index%npcRoleOrder.length]],group=new THREE.Group();
   const shirt=new THREE.MeshStandardMaterial({color:config.color,roughness:.9});
   const body=new THREE.Mesh(npcGeometry.body,shirt);body.position.y=1.05;body.castShadow=true;group.add(body);
   const head=new THREE.Mesh(npcGeometry.head,npcShared.skin);head.position.y=1.62;head.castShadow=true;group.add(head);
@@ -547,7 +548,8 @@ function startAmbientStudents(origin){
   for(let i=0;i<count;i++){
     const angle=i/count*Math.PI*2,desired={x:origin.x+Math.cos(angle)*10,z:origin.z+Math.sin(angle)*10};
     const nearestPath=pedestrianWaypoints.map(point=>({point,distance:Math.hypot(point.x-desired.x,point.z-desired.z)})).filter(item=>item.distance<24&&!collides(item.point.x,item.point.z)).sort((x,y)=>x.distance-y.distance)[0];
-    const spawn=nearestPath?nearestPath.point:findOpenSpawn(desired);
+    let spawn=nearestPath?nearestPath.point:findOpenSpawn(desired);
+    if(ambientStudents.some(npc=>Math.hypot(npc.group.position.x-spawn.x,npc.group.position.z-spawn.z)<4))spawn=findOpenSpawn(desired);
     if(Math.hypot(spawn.x-origin.x,spawn.z-origin.z)<3)continue;
     makeStudent(i,spawn);
   }
@@ -569,6 +571,7 @@ function updateAmbientStudents(dt){
   }
 }
 function updateNpcProximity(){
+  if(activeView!=='3d'){if(npcPrompt)npcPrompt.hidden=true;return;}
   if(activeNpc)return;
   const target=vehicleMode?car:player;let nearest=null,best=5.2;
   for(const npc of ambientStudents){
