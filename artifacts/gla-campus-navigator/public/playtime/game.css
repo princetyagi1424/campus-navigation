@@ -44,3 +44,8 @@
   .map-card{top:66px;width:165px;max-height:calc(100vh - 90px)}
   .touch-controls{bottom:24px}
 }
+
+/* Keep service notices away from the centre of the playable world. */
+.error-toast{top:auto;bottom:78px;transform:translateX(-50%);max-width:min(460px,calc(100vw - 28px));background:#182b39;border-color:#e3b85b66;color:#f4eddb;z-index:9}
+.error-toast button{margin-top:8px}
+@media(max-width:700px){.error-toast{bottom:116px;left:50%;font-size:10px;padding:11px 13px;max-height:30vh;overflow:auto}}
