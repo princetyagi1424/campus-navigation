@@ -1018,9 +1018,17 @@ function updateMovement(dt){
   const len=Math.hypot(dx,dz);
   if(len>0){
     dx=dx/len*speed;dz=dz/len*speed;
-    const target=vehicleMode?car:player,nextX=target.position.x+dx,nextZ=target.position.z+dz;
-    const npcBlocked=ambientStudents.some(npc=>Math.hypot(npc.group.position.x-nextX,npc.group.position.z-nextZ)<(vehicleMode?1.8:.82));
-    if(!npcBlocked&&insidePlayableArea(nextX,nextZ)&&!collides(nextX,nextZ,vehicleMode?1.45:.58)){target.position.x=nextX;target.position.z=nextZ;}
+    const target=vehicleMode?car:player;
+    const radius=vehicleMode?1.45:.58;
+    const clearance=vehicleMode?1.8:.82;
+    // Resolve each axis independently so the player can slide along walls
+    // instead of becoming fully stuck when only one component is blocked.
+    const canOccupy=(x,z)=>insidePlayableArea(x,z)&&!collides(x,z,radius)&&
+      !ambientStudents.some(npc=>Math.hypot(npc.group.position.x-x,npc.group.position.z-z)<clearance);
+    const nextX=target.position.x+dx;
+    if(canOccupy(nextX,target.position.z))target.position.x=nextX;
+    const nextZ=target.position.z+dz;
+    if(canOccupy(target.position.x,nextZ))target.position.z=nextZ;
     target.rotation.y=yaw;
     if(vehicleMode)carWheels.forEach(w=>w.rotation.x-=dt*8);
   }
