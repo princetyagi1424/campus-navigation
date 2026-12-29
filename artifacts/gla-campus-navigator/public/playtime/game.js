@@ -66,7 +66,7 @@ try {
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.05 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = innerWidth >= 760;
+renderer.shadowMap.enabled = innerWidth >= 760 && !(navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) && !(navigator.deviceMemory && navigator.deviceMemory <= 4);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -980,7 +980,7 @@ document.querySelector('#day-toggle').addEventListener('click',()=>{
 });
 window.addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<760?1.05:1.5));renderer.shadowMap.enabled=innerWidth>=760&&qualityLevel===0;renderer.setSize(innerWidth,innerHeight);
+  const lowPower=innerWidth<760||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4)||(navigator.deviceMemory&&navigator.deviceMemory<=4);const base=Math.min(devicePixelRatio||1,lowPower?1.05:1.5),scale=qualityLevel===2?.72:qualityLevel===1?.86:1;renderer.setPixelRatio(Math.max(.65,base*scale));renderer.shadowMap.enabled=!lowPower&&qualityLevel===0;renderer.setSize(innerWidth,innerHeight);
 });
 
 function findOpenSpawn(origin){
