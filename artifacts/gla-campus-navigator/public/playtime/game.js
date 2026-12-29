@@ -23,8 +23,10 @@ const OVERPASS = [
   'https://overpass.nchc.org.tw/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'
 ];
-const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v5';
+const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v6';
 const CAMPUS_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 21;
+const CAMPUS_REFRESH_INTERVAL = 1000 * 60 * 60 * 24 * 7;
+const OVERPASS_COOLDOWN_KEY = 'gla-overpass-cooldown-v1';
 const canvas = document.querySelector('#game-canvas');
 const mapFrame = document.querySelector('#campus-map-frame');
 const mapToggle = document.querySelector('#map-toggle');
@@ -32,6 +34,7 @@ let activeView = 'map';
 function setWorldView(view) {
   activeView = view;
   const show3D = view === '3d';
+  document.body.classList.toggle('world-3d-active', show3D);
   canvas.style.display = show3D ? 'block' : 'none';
   mapFrame.style.display = show3D ? 'none' : 'block';
   if (mapToggle) mapToggle.textContent = show3D ? '2D Map' : '3D World';
@@ -69,7 +72,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
-canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();const notice=document.querySelector('#error-toast');if(notice){notice.hidden=false;notice.textContent='The 3D graphics context was lost. Reload Playtime to restore the game; the 2D campus map remains available.';}});
+canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();const notice=document.querySelector('#error-toast');if(notice){notice.hidden=false;notice.textContent='The 3D graphics context was lost. The browser is attempting to restore it; the 2D campus map remains available.';}});
+canvas.addEventListener('webglcontextrestored',()=>{renderer.setSize(innerWidth,innerHeight);const notice=document.querySelector('#error-toast');if(notice){notice.hidden=true;notice.textContent='';}if(worldReady)showGameToast('Graphics restored · welcome back');});
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9bc4df');
@@ -99,6 +103,7 @@ const collisionPolygons = [];
 const collisionGrid = new Map();
 const COLLISION_CELL_SIZE = 50;
 const pedestrianWaypoints = [];
+const pedestrianWaypointKeys = new Set();
 const campusBenches = [];
 const campusPOIs = [];
 const campusBoundaryPolygons = [];
@@ -275,7 +280,7 @@ function addPath(element) {
   const mat=new THREE.MeshStandardMaterial({color:foot?'#b9b4a5':'#626b70',roughness:1,side:THREE.DoubleSide});
   const ribbon=new THREE.Mesh(geo,mat);ribbon.receiveShadow=true;world.add(ribbon);
   if(['footway','path','pedestrian','steps','cycleway','living_street','residential','service'].includes(highway)){
-    for(const point of coords){if(!pedestrianWaypoints.some(p=>Math.hypot(p.x-point.x,p.z-point.z)<3))pedestrianWaypoints.push({x:point.x,z:point.z});}
+    for(const point of coords){const key=Math.round(point.x/3)+':'+Math.round(point.z/3);if(!pedestrianWaypointKeys.has(key)){pedestrianWaypointKeys.add(key);pedestrianWaypoints.push({x:point.x,z:point.z});}}
   }
   const points=coords.map(p=>new THREE.Vector3(p.x,.045,p.z));
   if(foot){
@@ -369,7 +374,7 @@ function addCampusNode(element){
 function addMappedTree(element){
   if(!Number.isFinite(element.lat)||!Number.isFinite(element.lon))return;
   const p=localPoint(element.lat,element.lon);
-  if(collisionPolygons.some(poly=>pointInPolygon(p,poly)))return;
+  if(collides(p.x,p.z,2.2))return;
   addTreeAt(p.x,p.z,1);
 }
 const treeGeo=new THREE.ConeGeometry(1.35,4.8,7);
@@ -393,45 +398,47 @@ function scatterGreenery(){
     const rand=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};
     let placed=0,attempt=0;
     while(placed<target&&attempt<target*12+20){attempt++;const p={x:minX+rand()*(maxX-minX),z:minZ+rand()*(maxZ-minZ)};
-      if(!pointInPolygon(p,poly)||collisionPolygons.some(b=>pointInPolygon(p,b)))continue;
+      if(!pointInPolygon(p,poly)||collides(p.x,p.z,2.1))continue;
       addTreeAt(p.x,p.z,.72+rand()*.48);placed++;
     }
   });
   flushTrees();
 }
 function readCampusCache() {
-  try { const cached=JSON.parse(localStorage.getItem(CAMPUS_CACHE_KEY)||'null'); if(cached&&Array.isArray(cached.elements)&&cached.elements.length&&Date.now()-cached.savedAt<CAMPUS_CACHE_MAX_AGE)return cached.elements; } catch {}
+  try { const cached=JSON.parse(localStorage.getItem(CAMPUS_CACHE_KEY)||'null'); if(cached&&Array.isArray(cached.elements)&&cached.elements.length&&Number.isFinite(cached.savedAt)&&Date.now()-cached.savedAt<CAMPUS_CACHE_MAX_AGE)return cached; } catch {}
   return null;
 }
 function writeCampusCache(elements) { try { localStorage.setItem(CAMPUS_CACHE_KEY,JSON.stringify({savedAt:Date.now(),elements})); } catch(error) { console.warn('Campus cache unavailable:',error); } }
 async function requestOverpass(query,label) {
   let lastError;
+  try { const cooldown=Number(localStorage.getItem(OVERPASS_COOLDOWN_KEY)||0); if(cooldown>Date.now())throw new Error('OpenStreetMap rate limit cooldown active. Please retry in '+Math.ceil((cooldown-Date.now())/1000)+' seconds.'); }
+  catch(error) { if(String(error?.message||'').includes('cooldown active'))throw error; }
   for(const endpoint of OVERPASS) {
     try {
-      const response=await fetch(endpoint+'?data='+encodeURIComponent(query),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(16000),cache:'no-store'});
+      const response=await fetch(endpoint,{method:'POST',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(query),signal:AbortSignal.timeout(25000),cache:'no-store'});
+      if(response.status===429||response.status===406){try{localStorage.setItem(OVERPASS_COOLDOWN_KEY,String(Date.now()+30000));}catch{};throw new Error(label+' query was rate-limited (HTTP '+response.status+'). Pausing map requests for 30 seconds to respect OpenStreetMap service limits.');}
       if(!response.ok)throw new Error(label+' query returned HTTP '+response.status);
       const data=await response.json(); if(!Array.isArray(data.elements))throw new Error(label+' query returned invalid map data');
+      try{localStorage.removeItem(OVERPASS_COOLDOWN_KEY);}catch{}
       return data.elements;
-    } catch(error) { lastError=error; console.warn('Overpass endpoint failed:',endpoint,label,error); }
+    } catch(error) { lastError=error;console.warn('Overpass endpoint failed:',endpoint,label,error);if(String(error?.message||'').includes('rate-limited'))break;await new Promise(resolve=>setTimeout(resolve,900)); }
   }
   throw lastError||new Error(label+' query failed');
 }
 async function fetchCampusData() {
   const {south,west,north,east}=BOUNDS;
   const cached=readCampusCache();
-  if(cached) { statusEl.textContent='Loading previously verified campus map…'; refreshCampusData().catch(error=>console.warn('Background campus refresh failed:',error)); return cached; }
+  if(cached) { statusEl.textContent='Loading previously verified campus map…'; if(Date.now()-cached.savedAt>CAMPUS_REFRESH_INTERVAL)refreshCampusData().catch(error=>console.warn('Background campus refresh failed:',error)); return cached.elements; }
   statusEl.textContent='Loading mapped buildings…';
   const buildingQuery=`[out:json][timeout:20];way["building"](${south},${west},${north},${east});out geom;`;
   const contextQuery=`[out:json][timeout:20];(way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground|education|institutional"](${south},${west},${north},${east});way["amenity"="university"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east}););out geom;`;
-  const treeQuery=`[out:json][timeout:12];node["natural"="tree"](${south},${west},${north},${east});out body;`;
   const detailQuery=`[out:json][timeout:14];(node["natural"="tree"](${south},${west},${north},${east});node["amenity"~"bench|cafe|restaurant|fast_food|library|toilets|drinking_water|shelter"](${south},${west},${north},${east});node["shop"](${south},${west},${north},${east});node["highway"~"street_lamp|bus_stop"](${south},${west},${north},${east});node["entrance"](${south},${west},${north},${east}););out body;`;
   const buildings=await requestOverpass(buildingQuery,'Building footprints');
   if(!buildings.some(e=>e.tags?.building&&e.geometry?.length>=4))throw new Error('No verified building footprints were returned for the GLA campus bounds.');
   statusEl.textContent='Loading campus roads and grounds…';
   let context=[];try{context=await requestOverpass(contextQuery,'Roads and grounds');}catch(error){console.warn('Optional roads/grounds unavailable:',error);}
-  let trees=[];try{trees=await requestOverpass(treeQuery,'Tree locations');}catch(error){console.warn('Optional mapped tree locations unavailable:',error);}
-  let details=[];try{details=await requestOverpass(detailQuery,'Campus amenities');}catch(error){console.warn('Optional campus amenities unavailable:',error);}
-  const byId=new Map();[...buildings,...context,...trees,...details].forEach(element=>byId.set(element.type+'/'+element.id,element));
+  let details=[];try{details=await requestOverpass(detailQuery,'Campus amenities and trees');}catch(error){console.warn('Optional campus amenities/tree locations unavailable:',error);}
+  const byId=new Map();[...buildings,...context,...details].forEach(element=>byId.set(element.type+'/'+element.id,element));
   const elements=[...byId.values()];writeCampusCache(elements);return elements;
 }
 async function refreshCampusData() {
@@ -898,9 +905,22 @@ function updateCamera(dt){
   camera.lookAt(focus);
 }
 let lastTime=performance.now();
+let qualityWindowStart=lastTime,qualityFrameCount=0,qualityLevel=0;
+function updateRenderQuality(now){
+  qualityFrameCount++;
+  const elapsed=now-qualityWindowStart;
+  if(elapsed<2200)return;
+  const fps=qualityFrameCount*1000/elapsed;qualityFrameCount=0;qualityWindowStart=now;
+  const lowPower=innerWidth<760||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4)||(navigator.deviceMemory&&navigator.deviceMemory<=4);
+  const nextLevel=fps<27?2:fps<38?1:fps>53?0:qualityLevel;
+  if(nextLevel===qualityLevel)return;
+  qualityLevel=nextLevel;
+  const base=Math.min(devicePixelRatio||1,lowPower?1.05:1.5),scale=qualityLevel===2?.72:qualityLevel===1?.86:1;
+  renderer.setPixelRatio(Math.max(.65,base*scale));renderer.shadowMap.enabled=!lowPower&&qualityLevel===0;renderer.setSize(innerWidth,innerHeight,false);
+}
 function animate(now){
   requestAnimationFrame(animate);
-  const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;
+  const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;updateRenderQuality(now);
   if(worldReady){updateCampusClock(dt);updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCampusTraffic(dt);updateNpcProximity();updateCamera(dt);}
   renderer.render(scene,camera);
 }
@@ -916,6 +936,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{keys.clear();touch.clear();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();touch.clear();isDragging=false;}lastTime=performance.now();qualityWindowStart=lastTime;qualityFrameCount=0;});
 canvas.addEventListener('pointerdown',e=>{isDragging=true;movedPointer=false;lastPointer={x:e.clientX,y:e.clientY};canvas.setPointerCapture?.(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{
   if(!isDragging)return;
@@ -944,7 +965,7 @@ document.querySelector('#day-toggle').addEventListener('click',()=>{
 });
 window.addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<760?1.15:1.5));renderer.shadowMap.enabled=innerWidth>=760;renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<760?1.05:1.5));renderer.shadowMap.enabled=innerWidth>=760&&qualityLevel===0;renderer.setSize(innerWidth,innerHeight);
 });
 
 function findOpenSpawn(origin){
