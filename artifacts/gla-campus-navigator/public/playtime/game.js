@@ -145,6 +145,17 @@ function addBuilding(element, index) {
     instances.forEach((v,i)=>{dummy.position.set(v.x,v.y,v.z);dummy.rotation.y=v.angle;dummy.updateMatrix();facade.setMatrixAt(i,dummy.matrix);});
     facade.instanceMatrix.needsUpdate=true; world.add(facade);
   }
+  const mappedName=element.tags?.name||element.tags?.['name:en'];
+  if(mappedName){
+    const labelCanvas=document.createElement('canvas');labelCanvas.width=512;labelCanvas.height=128;
+    const ctx=labelCanvas.getContext('2d');ctx.fillStyle='rgba(7,20,38,.84)';ctx.beginPath();ctx.roundRect(8,8,496,112,18);ctx.fill();
+    ctx.strokeStyle='rgba(111,220,177,.8)';ctx.lineWidth=3;ctx.stroke();
+    ctx.font='700 34px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f4f8ff';ctx.fillText(String(mappedName).slice(0,28),256,64,460);
+    const texture=new THREE.CanvasTexture(labelCanvas);texture.colorSpace=THREE.SRGBColorSpace;
+    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));
+    const centroid=pts.reduce((acc,p)=>({x:acc.x+p.x/pts.length,z:acc.z+p.z/pts.length}),{x:0,z:0});
+    sprite.position.set(centroid.x,height+4,centroid.z);sprite.scale.set(Math.min(23,Math.max(9,String(mappedName).length*.48)),2.8,1);world.add(sprite);
+  }
   const edges = new THREE.EdgesGeometry(new THREE.ShapeGeometry(shape));
   const outline = new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:'#89918d',transparent:true,opacity:.32}));
   outline.rotation.x = -Math.PI/2; outline.position.y = .025; world.add(outline);
@@ -194,6 +205,12 @@ function addPitch(element,index){
   const corners=[new THREE.Vector3(minX,.06,minZ),new THREE.Vector3(maxX,.06,minZ),new THREE.Vector3(maxX,.06,maxZ),new THREE.Vector3(minX,.06,maxZ),new THREE.Vector3(minX,.06,minZ)];
   world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(corners),new THREE.LineBasicMaterial({color:'#f4f1df',transparent:true,opacity:.8})));
   pitchPolygons.push(pts);pitchCount++;
+}
+function addWater(element){
+  const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));if(pts.length<4)return;
+  const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:'#4f9ab6',roughness:.24,metalness:.08,transparent:true,opacity:.88,side:THREE.DoubleSide}));
+  mesh.rotation.x=-Math.PI/2;mesh.position.y=.035;world.add(mesh);
 }
 function addParking(element){
   const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));if(pts.length<4)return;
@@ -255,8 +272,9 @@ function addCampus(elements) {
   const greens=elements.filter(e=>(e.tags?.landuse==='grass'||e.tags?.landuse==='forest'||e.tags?.landuse==='meadow'||e.tags?.landuse==='recreation_ground'||e.tags?.natural==='wood')&&e.geometry?.length>=4);
   const pitches=elements.filter(e=>e.tags?.leisure==='pitch'&&e.geometry?.length>=4);
   const parking=elements.filter(e=>e.tags?.amenity==='parking'&&e.geometry?.length>=4);
+  const waters=elements.filter(e=>e.tags?.natural==='water'&&e.geometry?.length>=4);
   const trees=elements.filter(e=>e.type==='node'&&e.tags?.natural==='tree');
-  greens.forEach(addGreen);pitches.forEach(addPitch);parking.forEach(addParking);
+  greens.forEach(addGreen);pitches.forEach(addPitch);parking.forEach(addParking);waters.forEach(addWater);
   paths.forEach(addPath);buildings.forEach(addBuilding);trees.forEach(addMappedTree);
   scatterGreenery();
   countEl.textContent=String(buildingMeshes.length);
@@ -430,13 +448,25 @@ window.addEventListener('resize',()=>{
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.65));renderer.setSize(innerWidth,innerHeight);
 });
 
+function findOpenSpawn(origin){
+  if(!collides(origin.x,origin.z))return origin;
+  for(let radius=5;radius<=140;radius+=5){
+    const samples=Math.max(12,Math.ceil(radius*1.2));
+    for(let i=0;i<samples;i++){
+      const angle=i/samples*Math.PI*2;
+      const candidate={x:origin.x+Math.cos(angle)*radius,z:origin.z+Math.sin(angle)*radius};
+      if(!collides(candidate.x,candidate.z))return candidate;
+    }
+  }
+  return origin;
+}
 async function start(){
   try{
     statusEl.textContent='Requesting real mapped building footprints…';
     const elements=await fetchCampusData();
     const count=addCampus(elements);
     if(!count)throw new Error('The public map response did not contain usable building outlines in the campus area.');
-    const start=localPoint(27.605689,77.593325);
+    const start=findOpenSpawn(localPoint(27.605689,77.593325));
     player.position.set(start.x,0,start.z);
     car.position.copy(player.position);
     worldReady=true;
