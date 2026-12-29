@@ -39,3 +39,6 @@
 
 /* ── Typing suggestions (same look as search results) ── */
 .search-results.suggestions{background:#fff;max-height:260px;overflow-y:auto;position:relative;z-index:30}
+
+/* Separate Virtual GLA Playtime entry; the existing map workspace remains untouched. */
+.playtime-app-btn{background:linear-gradient(115deg,#176b5c,#145044)!important;border-color:#3d9b83!important;color:#effff9!important;gap:7px!important;white-space:nowrap}.playtime-app-btn:hover{background:linear-gradient(115deg,#21836f,#176454)!important;box-shadow:0 5px 16px #0d80602b}.playtime-app-btn b{font-size:8px;letter-spacing:.8px;padding:3px 5px;border-radius:5px;background:#d6fff0;color:#12624d}@media(max-width:720px){.playtime-app-btn span{display:none}.playtime-app-btn{padding:9px!important;min-width:34px;justify-content:center}}
