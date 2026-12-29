@@ -1,7 +1,9 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
 
-const CENTER = { lat: 27.605, lon: 77.594 };
-const BOUNDS = { south: 27.598, west: 77.588, north: 27.612, east: 77.602 };
+// Campus reference point cross-checked against the GLA University Wikidata location.
+const CENTER = { lat: 27.605689, lon: 77.593325 };
+// Wide campus envelope: includes the mapped university grounds and immediate access roads.
+const BOUNDS = { south: 27.598, west: 77.587, north: 27.613, east: 77.600 };
 const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter'
@@ -50,7 +52,10 @@ world.add(ground);
 
 const buildingMeshes = [];
 const collisionPolygons = [];
+const greenPolygons = [];
+const pitchPolygons = [];
 const keys = new Set();
+let pathCount = 0, greenCount = 0, pitchCount = 0, treeCount = 0;
 const touch = new Set();
 let yaw = 0;
 let pitch = 0.28;
@@ -113,6 +118,30 @@ function addBuilding(element, index) {
   mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.userData = { name: element.tags?.name || element.tags?.['name:en'] || 'Unnamed mapped building', tags: element.tags || {}, height, area, id: element.id };
   world.add(mesh); buildingMeshes.push(mesh); collisionPolygons.push(pts);
+  // Repeated facade windows add architectural scale without inventing a building footprint.
+  const windowGeo = new THREE.BoxGeometry(1.18, 1.12, .075);
+  const windowMat = new THREE.MeshStandardMaterial({color:'#496d83', roughness:.34, metalness:.12});
+  const instances = [];
+  const center = pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
+  const floors = Math.max(1,Math.min(7,Math.floor(height/3.15)));
+  for(let e=0;e<pts.length;e++){
+    const a=pts[e], b=pts[(e+1)%pts.length], dx=b.x-a.x, dz=b.z-a.z, len=Math.hypot(dx,dz);
+    const steps=Math.floor(len/3.4);
+    if(steps<1)continue;
+    const mx=(a.x+b.x)/2, mz=(a.z+b.z)/2;
+    let nx=mz-center.z, nz=-(mx-center.x), nl=Math.hypot(nx,nz)||1; nx/=nl; nz/=nl;
+    const angle=-Math.atan2(dz,dx);
+    for(let floor=0;floor<floors;floor++)for(let w=0;w<steps;w++){
+      const t=(w+.5)/steps;
+      instances.push({x:a.x+dx*t+nx*.045,z:a.z+dz*t+nz*.045,y:floor*3.05+1.85,angle});
+    }
+  }
+  if(instances.length){
+    const facade=new THREE.InstancedMesh(windowGeo,windowMat,instances.length);
+    const dummy=new THREE.Object3D();
+    instances.forEach((v,i)=>{dummy.position.set(v.x,v.y,v.z);dummy.rotation.y=v.angle;dummy.updateMatrix();facade.setMatrixAt(i,dummy.matrix);});
+    facade.instanceMatrix.needsUpdate=true; world.add(facade);
+  }
   const edges = new THREE.EdgesGeometry(new THREE.ShapeGeometry(shape));
   const outline = new THREE.LineSegments(edges,new THREE.LineBasicMaterial({color:'#89918d',transparent:true,opacity:.32}));
   outline.rotation.x = -Math.PI/2; outline.position.y = .025; world.add(outline);
@@ -120,16 +149,91 @@ function addBuilding(element, index) {
 function addPath(element) {
   const coords=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));
   if(coords.length<2)return;
-  const points=coords.map(p=>new THREE.Vector3(p.x,.035,p.z));
-  const geometry=new THREE.BufferGeometry().setFromPoints(points);
   const highway=String(element.tags?.highway||'');
-  const color=['footway','path','pedestrian','steps','cycleway'].includes(highway)?'#b7b4a6':'#777e7e';
-  const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color,transparent:true,opacity:.88}));
-  world.add(line);
+  const foot=['footway','path','pedestrian','steps','cycleway'].includes(highway);
+  const width=foot?2.1:highway==='primary'?11:highway==='secondary'?8:highway==='tertiary'?6:highway==='residential'?4.8:3.2;
+  const positions=[],indices=[];
+  for(let i=0;i<coords.length-1;i++){
+    const a=coords[i],b=coords[i+1],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1;
+    const nx=-dz/len*width/2,nz=dx/len*width/2,base=positions.length/3;
+    positions.push(a.x+nx,.012,a.z+nz,a.x-nx,.012,a.z-nz,b.x+nx,.012,b.z+nz,b.x-nx,.012,b.z-nz);
+    indices.push(base,base+1,base+2,base+2,base+1,base+3);
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
+  const mat=new THREE.MeshStandardMaterial({color:foot?'#b9b4a5':'#626b70',roughness:1,side:THREE.DoubleSide});
+  const ribbon=new THREE.Mesh(geo,mat);ribbon.receiveShadow=true;world.add(ribbon);
+  const points=coords.map(p=>new THREE.Vector3(p.x,.045,p.z));
+  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:foot?'#d8d0bc':'#8d9496',transparent:true,opacity:.6})));
+  pathCount++;
+}
+function addGreen(element,index){
+  const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));
+  if(pts.length<4)return;
+  if(Math.hypot(pts[0].x-pts[pts.length-1].x,pts[0].z-pts[pts.length-1].z)<.2)pts.pop();
+  if(pts.length<3)return;
+  const area=polygonArea(pts);if(area<45||area>90000)return;
+  const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
+  const tag=element.tags||{},isWood=tag.landuse==='forest'||tag.natural==='wood';
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:isWood?'#456f4b':'#78966a',roughness:1,side:THREE.DoubleSide}));
+  mesh.rotation.x=-Math.PI/2;mesh.position.y=.006;mesh.receiveShadow=true;world.add(mesh);
+  greenPolygons.push(pts);greenCount++;
+}
+function addPitch(element,index){
+  const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));if(pts.length<4)return;
+  if(Math.hypot(pts[0].x-pts[pts.length-1].x,pts[0].z-pts[pts.length-1].z)<.2)pts.pop();
+  if(pts.length<3)return;
+  const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
+  const kind=String(element.tags?.sport||element.tags?.leisure||'');
+  const tint=kind.includes('tennis')?'#547c78':kind.includes('basketball')?'#9a7958':'#477d52';
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:tint,roughness:.95,side:THREE.DoubleSide}));
+  mesh.rotation.x=-Math.PI/2;mesh.position.y=.025;world.add(mesh);
+  const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));
+  const corners=[new THREE.Vector3(minX,.06,minZ),new THREE.Vector3(maxX,.06,minZ),new THREE.Vector3(maxX,.06,maxZ),new THREE.Vector3(minX,.06,maxZ),new THREE.Vector3(minX,.06,minZ)];
+  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(corners),new THREE.LineBasicMaterial({color:'#f4f1df',transparent:true,opacity:.8})));
+  pitchPolygons.push(pts);pitchCount++;
+}
+function addParking(element){
+  const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));if(pts.length<4)return;
+  const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:'#858b8b',roughness:1,side:THREE.DoubleSide}));
+  mesh.rotation.x=-Math.PI/2;mesh.position.y=.018;world.add(mesh);
+}
+function addMappedTree(element){
+  if(!Number.isFinite(element.lat)||!Number.isFinite(element.lon))return;
+  const p=localPoint(element.lat,element.lon);
+  if(collisionPolygons.some(poly=>pointInPolygon(p,poly)))return;
+  addTreeAt(p.x,p.z,1);
+}
+const treeGeo=new THREE.ConeGeometry(1.35,4.8,7);
+const treeMat=new THREE.MeshStandardMaterial({color:'#39734a',roughness:1});
+const trunkGeo=new THREE.CylinderGeometry(.16,.23,1.15,6);
+const trunkMat=new THREE.MeshStandardMaterial({color:'#70513a',roughness:1});
+const treeInstances=[],trunkInstances=[];
+function addTreeAt(x,z,scale=1){treeInstances.push({x,z,scale});trunkInstances.push({x,z,scale});}
+function flushTrees(){
+  if(!treeInstances.length)return;
+  const crowns=new THREE.InstancedMesh(treeGeo,treeMat,treeInstances.length),trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,trunkInstances.length);
+  const d=new THREE.Object3D();
+  treeInstances.forEach((p,i)=>{d.position.set(p.x,2.45*p.scale,p.z);d.scale.setScalar(p.scale);d.updateMatrix();crowns.setMatrixAt(i,d.matrix);d.position.y=.58*p.scale;d.scale.setScalar(p.scale);d.updateMatrix();trunks.setMatrixAt(i,d.matrix);});
+  crowns.instanceMatrix.needsUpdate=true;trunks.instanceMatrix.needsUpdate=true;world.add(crowns,trunks);treeCount+=treeInstances.length;
+}
+function scatterGreenery(){
+  greenPolygons.forEach((poly,index)=>{
+    const xs=poly.map(p=>p.x),zs=poly.map(p=>p.z),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+    const area=polygonArea(poly),target=Math.min(95,Math.floor(area/95));
+    let seed=(index+1)*7919;
+    const rand=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};
+    let placed=0,attempt=0;
+    while(placed<target&&attempt<target*12+20){attempt++;const p={x:minX+rand()*(maxX-minX),z:minZ+rand()*(maxZ-minZ)};
+      if(!pointInPolygon(p,poly)||collisionPolygons.some(b=>pointInPolygon(p,b)))continue;
+      addTreeAt(p.x,p.z,.72+rand()*.48);placed++;
+    }
+  });
+  flushTrees();
 }
 async function fetchCampusData() {
   const {south,west,north,east}=BOUNDS;
-  const query=`[out:json][timeout:25];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east}););out geom;`;
+  const query=`[out:json][timeout:35];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east});node["natural"="tree"](${south},${west},${north},${east}););out geom;`;
   let lastError;
   for(const endpoint of OVERPASS){
     try{
@@ -145,9 +249,16 @@ async function fetchCampusData() {
 function addCampus(elements) {
   const buildings=elements.filter(e=>e.tags?.building && e.geometry?.length>=4);
   const paths=elements.filter(e=>e.tags?.highway && e.geometry?.length>=2);
-  paths.forEach(addPath);
-  buildings.forEach(addBuilding);
+  const greens=elements.filter(e=>(e.tags?.landuse==='grass'||e.tags?.landuse==='forest'||e.tags?.landuse==='meadow'||e.tags?.landuse==='recreation_ground'||e.tags?.natural==='wood')&&e.geometry?.length>=4);
+  const pitches=elements.filter(e=>e.tags?.leisure==='pitch'&&e.geometry?.length>=4);
+  const parking=elements.filter(e=>e.tags?.amenity==='parking'&&e.geometry?.length>=4);
+  const trees=elements.filter(e=>e.type==='node'&&e.tags?.natural==='tree');
+  greens.forEach(addGreen);pitches.forEach(addPitch);parking.forEach(addParking);
+  paths.forEach(addPath);buildings.forEach(addBuilding);trees.forEach(addMappedTree);
+  scatterGreenery();
   countEl.textContent=String(buildingMeshes.length);
+  const extra=document.querySelector('#world-details');
+  if(extra)extra.textContent=`${pathCount} paths · ${greenCount} green areas · ${pitchCount} sports areas · ${treeCount} trees`;
   return buildingMeshes.length;
 }
 
@@ -273,13 +384,13 @@ async function start(){
     const elements=await fetchCampusData();
     const count=addCampus(elements);
     if(!count)throw new Error('The public map response did not contain usable building outlines in the campus area.');
-    const start=localPoint(27.6053,77.5940);
+    const start=localPoint(27.605689,77.593325);
     player.position.set(start.x,0,start.z);
     car.position.copy(player.position);
     worldReady=true;
     loadDot.classList.add('ready');
-    statusEl.textContent='Campus geometry loaded from mapped footprints';
-    selectedInfo.textContent='WASD to move · drag to look · click a building to inspect it.';
+    statusEl.textContent='Mapped campus loaded · buildings, paths and grounds';
+    selectedInfo.textContent='WASD to move · drag to look · click a building to inspect its mapped footprint.';
     loading.hidden=true;
   }catch(error){
     console.error(error);
