@@ -811,7 +811,7 @@ function selectBuilding(event){
   pointerNdc.x=((event.clientX-rect.left)/rect.width)*2-1;
   pointerNdc.y=-((event.clientY-rect.top)/rect.height)*2+1;
   raycaster.setFromCamera(pointerNdc,camera);
-  const hit=raycaster.intersectObjects([...buildingMeshes,...campusPOIObjects],true)[0];
+  const hit=raycaster.intersectObjects([...buildingMeshes,...buildingClickTargets,...campusPOIObjects],true)[0];
   if(hit){
     let poiRoot=hit.object;
     while(poiRoot&&poiRoot!==world&&!poiRoot.userData?.poi)poiRoot=poiRoot.parent;
