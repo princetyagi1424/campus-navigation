@@ -6,8 +6,12 @@ const CENTER = { lat: 27.605689, lon: 77.593325 };
 const BOUNDS = { south: 27.598, west: 77.587, north: 27.613, east: 77.600 };
 const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter'
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.nchc.org.tw/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
 ];
+const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v2';
+const CAMPUS_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 21;
 const canvas = document.querySelector('#game-canvas');
 const mapFrame = document.querySelector('#campus-map-frame');
 const mapToggle = document.querySelector('#map-toggle');
@@ -261,20 +265,43 @@ function scatterGreenery(){
   });
   flushTrees();
 }
+function readCampusCache() {
+  try { const cached=JSON.parse(localStorage.getItem(CAMPUS_CACHE_KEY)||'null'); if(cached&&Array.isArray(cached.elements)&&cached.elements.length&&Date.now()-cached.savedAt<CAMPUS_CACHE_MAX_AGE)return cached.elements; } catch {}
+  return null;
+}
+function writeCampusCache(elements) { try { localStorage.setItem(CAMPUS_CACHE_KEY,JSON.stringify({savedAt:Date.now(),elements})); } catch(error) { console.warn('Campus cache unavailable:',error); } }
+async function requestOverpass(query,label) {
+  let lastError;
+  for(const endpoint of OVERPASS) {
+    try {
+      const response=await fetch(endpoint+'?data='+encodeURIComponent(query),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(16000),cache:'no-store'});
+      if(!response.ok)throw new Error(label+' query returned HTTP '+response.status);
+      const data=await response.json(); if(!Array.isArray(data.elements))throw new Error(label+' query returned invalid map data');
+      return data.elements;
+    } catch(error) { lastError=error; console.warn('Overpass endpoint failed:',endpoint,label,error); }
+  }
+  throw lastError||new Error(label+' query failed');
+}
 async function fetchCampusData() {
   const {south,west,north,east}=BOUNDS;
-  const query=`[out:json][timeout:35];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east});node["natural"="tree"](${south},${west},${north},${east}););out geom;`;
-  let lastError;
-  for(const endpoint of OVERPASS){
-    try{
-      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Accept':'application/json'},body:'data='+encodeURIComponent(query),signal:AbortSignal.timeout(30000)});
-      if(!response.ok)throw new Error('Campus map service returned '+response.status);
-      const data=await response.json();
-      if(!Array.isArray(data.elements)||!data.elements.length)throw new Error('No mapped building footprints were returned for the campus bounds.');
-      return data.elements;
-    }catch(error){lastError=error;}
-  }
-  throw lastError || new Error('Could not load OpenStreetMap campus data.');
+  const cached=readCampusCache();
+  if(cached) { statusEl.textContent='Loading previously verified campus map…'; refreshCampusData().catch(error=>console.warn('Background campus refresh failed:',error)); return cached; }
+  statusEl.textContent='Loading mapped buildings…';
+  const buildingQuery=`[out:json][timeout:20];way["building"](${south},${west},${north},${east});out geom;`;
+  const contextQuery=`[out:json][timeout:20];(way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east}););out geom;`;
+  const treeQuery=`[out:json][timeout:12];node["natural"="tree"](${south},${west},${north},${east});out body;`;
+  const buildings=await requestOverpass(buildingQuery,'Building footprints');
+  if(!buildings.some(e=>e.tags?.building&&e.geometry?.length>=4))throw new Error('No verified building footprints were returned for the GLA campus bounds.');
+  statusEl.textContent='Loading campus roads and grounds…';
+  let context=[];try{context=await requestOverpass(contextQuery,'Roads and grounds');}catch(error){console.warn('Optional roads/grounds unavailable:',error);}
+  let trees=[];try{trees=await requestOverpass(treeQuery,'Tree locations');}catch(error){console.warn('Optional mapped tree locations unavailable:',error);}
+  const byId=new Map();[...buildings,...context,...trees].forEach(element=>byId.set(element.type+'/'+element.id,element));
+  const elements=[...byId.values()];writeCampusCache(elements);return elements;
+}
+async function refreshCampusData() {
+  const {south,west,north,east}=BOUNDS;
+  const query=`[out:json][timeout:20];(way["building"](${south},${west},${north},${east});way["highway"](${south},${west},${north},${east});way["landuse"~"grass|forest|meadow|recreation_ground"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"pitch|sports_centre|park"](${south},${west},${north},${east});way["amenity"="parking"](${south},${west},${north},${east}););out geom;`;
+  const elements=await requestOverpass(query,'Campus refresh');if(elements.some(e=>e.tags?.building&&e.geometry?.length>=4))writeCampusCache(elements);
 }
 function addCampus(elements) {
   const buildings=elements.filter(e=>e.tags?.building && e.geometry?.length>=4);
@@ -476,10 +503,26 @@ function findOpenSpawn(origin){
   }
   return origin;
 }
+let practiceWorld=null;
+function addPlayablePracticeWorld(){
+  if(practiceWorld)return;
+  practiceWorld=new THREE.Group();
+  const grass=new THREE.Mesh(new THREE.PlaneGeometry(220,220),new THREE.MeshStandardMaterial({color:'#73966a',roughness:1}));
+  grass.rotation.x=-Math.PI/2;grass.position.y=.01;practiceWorld.add(grass);
+  const roadMat=new THREE.MeshStandardMaterial({color:'#4d5559',roughness:1}),pathMat=new THREE.MeshStandardMaterial({color:'#c8bfae',roughness:1});
+  const road=new THREE.Mesh(new THREE.PlaneGeometry(18,150),roadMat);road.rotation.x=-Math.PI/2;road.position.set(0,.025,0);practiceWorld.add(road);
+  const cross=new THREE.Mesh(new THREE.PlaneGeometry(150,18),roadMat);cross.rotation.x=-Math.PI/2;cross.position.set(0,.026,0);practiceWorld.add(cross);
+  const plaza=new THREE.Mesh(new THREE.CircleGeometry(19,48),pathMat);plaza.rotation.x=-Math.PI/2;plaza.position.y=.04;practiceWorld.add(plaza);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(20,20.8,64),new THREE.MeshBasicMaterial({color:'#f0dfad',side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.06;practiceWorld.add(ring);
+  const markerMat=new THREE.MeshStandardMaterial({color:'#f2c35c',emissive:'#68430b',emissiveIntensity:.25});
+  for(const [x,z] of [[0,-42],[42,0],[0,42],[-42,0]]){const marker=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,2.4,12),markerMat);marker.position.set(x,1.2,z);practiceWorld.add(marker);}
+  world.add(practiceWorld);player.position.set(0,0,0);car.position.copy(player.position);worldReady=true;window.__gla3dReady=true;setWorldView('3d');
+}
 async function start(){
   try{
     statusEl.textContent='Requesting real mapped building footprints…';
     const elements=await fetchCampusData();
+    if(practiceWorld){world.remove(practiceWorld);practiceWorld=null;}
     const count=addCampus(elements);
     if(!count)throw new Error('The public map response did not contain usable building outlines in the campus area.');
     const start=findOpenSpawn(localPoint(27.605689,77.593325));
@@ -494,17 +537,13 @@ async function start(){
     loading.hidden=true;
   }catch(error){
     console.error(error);
-    statusEl.textContent='Campus geometry could not be loaded';
-    loadDot.style.background='#ff7777';
+    statusEl.textContent='Campus map service unavailable · playable practice world';
+    loadDot.style.background='#f2bd55';
     errorToast.hidden=false;
-    setWorldView('map');
-    errorToast.textContent='Could not load the real mapped campus footprints right now. Please retry when the OpenStreetMap data service is available. The game will not substitute guessed building positions. Details: '+(error?.message||'Unknown error');
-    const retry=document.createElement('button');
-    retry.textContent='Retry loading campus';
-    retry.className='glass-btn';
-    retry.style.marginTop='12px';
-    retry.addEventListener('click',()=>{errorToast.hidden=true;loading.hidden=false;start();});
-    errorToast.append(document.createElement('br'),retry);
+    errorToast.textContent='Live OpenStreetMap is temporarily unavailable ('+(error?.message||'network error')+'). You can still play in Practice World. This is not the mapped GLA campus; no building locations are invented. Retry to load verified campus data.';
+    if(!errorToast.querySelector('button')){const retry=document.createElement('button');retry.textContent='Retry real campus map';retry.className='glass-btn';retry.style.marginTop='12px';retry.addEventListener('click',()=>{errorToast.hidden=true;loading.hidden=false;statusEl.textContent='Retrying verified campus data…';start();});errorToast.append(document.createElement('br'),retry);}
+    addPlayablePracticeWorld();
+    selectedInfo.textContent='Practice World · WASD / touch controls to move · drag to look · V to drive. Verified GLA building footprints will load when the map service responds.';
     loading.hidden=true;
   }
 }
