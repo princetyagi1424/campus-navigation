@@ -421,6 +421,41 @@ function updateMission(dt,now){
     }
   });
 }
+const ambientStudents=[];
+const studentPalette=[0x3d7db5,0xc16d4d,0x6b8e59,0x8a6ab4,0xc09a45,0x4c9c91];
+function makeStudent(index,origin){
+  const group=new THREE.Group();
+  const shirt=new THREE.MeshStandardMaterial({color:studentPalette[index%studentPalette.length],roughness:.9});
+  const trousers=new THREE.MeshStandardMaterial({color:0x303c50,roughness:1});
+  const skin=new THREE.MeshStandardMaterial({color:index%3===0?0xb87955:0xd49b75,roughness:1});
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.62,4,8),shirt);body.position.y=1.05;body.castShadow=true;group.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),skin);head.position.y=1.62;head.castShadow=true;group.add(head);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(.205,12,7,0,Math.PI*2,0,Math.PI*.48),new THREE.MeshStandardMaterial({color:index%2?0x25252a:0x171b20,roughness:1}));hair.position.y=1.69;group.add(hair);
+  const legGeo=new THREE.CylinderGeometry(.09,.11,.68,7);
+  const legL=new THREE.Mesh(legGeo,trousers),legR=new THREE.Mesh(legGeo,trousers);legL.position.set(-.13,.39,0);legR.position.set(.13,.39,0);group.add(legL,legR);
+  group.position.set(origin.x,0,origin.z);world.add(group);
+  const angle=index/6*Math.PI*2,radius=12+(index%3)*5;
+  const destinations=[0,1,2].map(step=>findOpenSpawn({x:origin.x+Math.cos(angle+step*2.1)*radius,z:origin.z+Math.sin(angle+step*2.1)*radius}));
+  ambientStudents.push({group,legL,legR,destinations,target:0,speed:1.1+(index%3)*.18,phase:index*.8,wait:index*.22});
+}
+function startAmbientStudents(origin){
+  ambientStudents.forEach(npc=>world.remove(npc.group));ambientStudents.length=0;
+  for(let i=0;i<6;i++){
+    const angle=i/6*Math.PI*2,spawn=findOpenSpawn({x:origin.x+Math.cos(angle)*9,z:origin.z+Math.sin(angle)*9});
+    if(Math.hypot(spawn.x-origin.x,spawn.z-origin.z)<3)continue;
+    makeStudent(i,spawn);
+  }
+}
+function updateAmbientStudents(dt){
+  for(const npc of ambientStudents){
+    if(npc.wait>0){npc.wait-=dt;continue;}
+    const destination=npc.destinations[npc.target],dx=destination.x-npc.group.position.x,dz=destination.z-npc.group.position.z,distance=Math.hypot(dx,dz);
+    if(distance<1.1){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.45+(npc.target%2)*.35;continue;}
+    const step=Math.min(distance,npc.speed*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
+    if(!collides(nx,nz)){npc.group.position.x=nx;npc.group.position.z=nz;npc.group.rotation.y=Math.atan2(dx,-dz);npc.phase+=dt*5;npc.legL.rotation.x=Math.sin(npc.phase)*.42;npc.legR.rotation.x=-Math.sin(npc.phase)*.42;}
+    else{npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.6;}
+  }
+}
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
 function selectBuilding(event){
@@ -479,7 +514,8 @@ function updateMovement(dt){
   const left=keys.has('a')||keys.has('arrowleft')||touch.has('left');
   const right=keys.has('d')||keys.has('arrowright')||touch.has('right');
   let dx=0,dz=0;
-  const sprint=!vehicleMode&&(keys.has('shift')||touch.has('sprint'));\n  const speed=(vehicleMode?12:(sprint?8.2:5.3))*dt;
+  const sprint=!vehicleMode&&(keys.has('shift')||touch.has('sprint'));
+  const speed=(vehicleMode?12:(sprint?8.2:5.3))*dt;
   const fwd=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));
   const side=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));
   if(forward){dx+=fwd.x;dz+=fwd.z}if(back){dx-=fwd.x;dz-=fwd.z}
@@ -510,7 +546,7 @@ let lastTime=performance.now();
 function animate(now){
   requestAnimationFrame(animate);
   const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;
-  if(worldReady){updateMovement(dt);updateMission(dt,now);updateCamera(dt);}
+  if(worldReady){updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCamera(dt);}
   renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
@@ -579,7 +615,7 @@ function addPlayablePracticeWorld(){
   const ring=new THREE.Mesh(new THREE.RingGeometry(20,20.8,64),new THREE.MeshBasicMaterial({color:'#f0dfad',side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.06;practiceWorld.add(ring);
   const markerMat=new THREE.MeshStandardMaterial({color:'#f2c35c',emissive:'#68430b',emissiveIntensity:.25});
   for(const [x,z] of [[0,-42],[42,0],[0,42],[-42,0]]){const marker=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,2.4,12),markerMat);marker.position.set(x,1.2,z);practiceWorld.add(marker);}
-  world.add(practiceWorld);player.position.set(0,0,0);car.position.copy(player.position);startCampusMission(player.position);worldReady=true;window.__gla3dReady=true;setWorldView('3d');
+  world.add(practiceWorld);player.position.set(0,0,0);car.position.copy(player.position);startCampusMission(player.position);startAmbientStudents(player.position);worldReady=true;window.__gla3dReady=true;setWorldView('3d');
 }
 async function start(){
   try{
@@ -592,6 +628,7 @@ async function start(){
     player.position.set(start.x,0,start.z);
     car.position.copy(player.position);
     startCampusMission(start);
+    startAmbientStudents(start);
     worldReady=true;
     window.__gla3dReady = true;
     setWorldView('3d');
