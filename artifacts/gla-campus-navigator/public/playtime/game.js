@@ -486,6 +486,7 @@ async function start(){
     player.position.set(start.x,0,start.z);
     car.position.copy(player.position);
     worldReady=true;
+    window.__gla3dReady = true;
     setWorldView('3d');
     loadDot.classList.add('ready');
     statusEl.textContent='Mapped campus loaded · buildings, paths and grounds';
