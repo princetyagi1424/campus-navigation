@@ -747,7 +747,7 @@ function selectBuilding(event){
     while(poiRoot&&poiRoot!==world&&!poiRoot.userData?.poi)poiRoot=poiRoot.parent;
     if(poiRoot?.userData?.poi){
       const poi=poiRoot.userData.poi,kind=poi.kind==='bench'?'Campus bench':poi.kind==='street_lamp'?'Street light':poi.kind==='bus_stop'?'Bus stop':poi.kind==='shop'?'Campus shop':poi.kind.replaceAll('_',' ');
-      placeName.textContent=poi.label||kind.replace(/\\b\\w/g,c=>c.toUpperCase());
+      placeName.textContent=poi.label||kind.replace(/\b\w/g,c=>c.toUpperCase());
       selectedInfo.textContent='Mapped OpenStreetMap campus feature · '+kind+' · exact mapped point.';
       buildingPhotoWrap.hidden=true;return;
     }
