@@ -829,6 +829,7 @@ function selectBuilding(event){
   }
 }
 function insidePlayableArea(x,z){
+  if(practiceWorld)return Math.abs(x)<=104&&Math.abs(z)<=104;
   if(campusBoundaryPolygons.length)return campusBoundaryPolygons.some(poly=>pointInPolygon({x,z},poly));
   const west=localPoint(CENTER.lat,BOUNDS.west).x,east=localPoint(CENTER.lat,BOUNDS.east).x;
   const north=localPoint(BOUNDS.north,CENTER.lon).z,south=localPoint(BOUNDS.south,CENTER.lon).z;
