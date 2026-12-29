@@ -36,9 +36,9 @@ const errorToast = document.querySelector('#error-toast');
 const modeLabel = document.querySelector('#mode-label');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.65));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.15 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = innerWidth >= 760;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -488,7 +488,7 @@ document.querySelector('#day-toggle').addEventListener('click',()=>{
 });
 window.addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.65));renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,innerWidth<760?1.15:1.5));renderer.shadowMap.enabled=innerWidth>=760;renderer.setSize(innerWidth,innerHeight);
 });
 
 function findOpenSpawn(origin){
@@ -543,6 +543,9 @@ async function start(){
     errorToast.textContent='Live OpenStreetMap is temporarily unavailable ('+(error?.message||'network error')+'). You can still play in Practice World. This is not the mapped GLA campus; no building locations are invented. Retry to load verified campus data.';
     if(!errorToast.querySelector('button')){const retry=document.createElement('button');retry.textContent='Retry real campus map';retry.className='glass-btn';retry.style.marginTop='12px';retry.addEventListener('click',()=>{errorToast.hidden=true;loading.hidden=false;statusEl.textContent='Retrying verified campus data…';start();});errorToast.append(document.createElement('br'),retry);}
     addPlayablePracticeWorld();
+    placeName.textContent='Practice World';
+    countEl.textContent='0';
+    const worldDetails=document.querySelector('#world-details');if(worldDetails)worldDetails.textContent='Offline practice arena · not a mapped campus';
     selectedInfo.textContent='Practice World · WASD / touch controls to move · drag to look · V to drive. Verified GLA building footprints will load when the map service responds.';
     loading.hidden=true;
   }
