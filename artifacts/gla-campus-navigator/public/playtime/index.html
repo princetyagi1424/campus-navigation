@@ -41,6 +41,15 @@
       <div class="quest-reward" id="quest-reward">Reward · Explorer unlocked</div>
     </section>
     <div class="game-toast" id="game-toast" role="status" aria-live="polite"></div>
+    <section class="npc-prompt" id="npc-prompt" hidden aria-live="polite">
+      <span id="npc-prompt-text">Talk to a campus character · press E</span>
+      <button id="npc-talk" type="button">Talk</button>
+    </section>
+    <section class="npc-dialogue" id="npc-dialogue" hidden role="dialog" aria-modal="false" aria-labelledby="npc-dialogue-name">
+      <div class="npc-dialogue-head"><span class="npc-avatar">GLA</span><div><small>CAMPUS CONVERSATION</small><b id="npc-dialogue-name">Student</b></div><button id="npc-dialogue-close" type="button" aria-label="Close conversation">×</button></div>
+      <p id="npc-dialogue-text">Hello!</p>
+      <button id="npc-dialogue-next" type="button">Next</button>
+    </section>
     <div class="help-pill" id="help-pill">WASD move · Shift sprint · Drag to look · V vehicle · Collect glowing badges</div>
     <div class="loading-overlay" id="loading-overlay"><div class="loader"></div><b>Building the virtual campus</b><span>Loading verified campus buildings and paths. If the map service is unavailable, a playable practice world will open.</span></div>
     <div class="error-toast" id="error-toast" hidden></div>
