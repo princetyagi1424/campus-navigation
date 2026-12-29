@@ -603,7 +603,13 @@ function npcRoute(origin,index){
       if(chosen.every(p=>Math.hypot(p.x-item.point.x,p.z-item.point.z)>12))chosen.push(item.point);
       if(chosen.length===3)break;
     }
-    if(chosen.length===3)return chosen;
+    if(chosen.length===3){
+      if(index%3===0&&campusBenches.length){
+        const bench=campusBenches.map(p=>({point:p,distance:Math.hypot(p.x-origin.x,p.z-origin.z)})).filter(item=>item.distance>8&&item.distance<100&&!collides(item.point.x,item.point.z)).sort((a,b)=>a.distance-b.distance)[0];
+        if(bench)return [chosen[0],chosen[1],{x:bench.point.x,z:bench.point.z,rest:true}];
+      }
+      return chosen;
+    }
   }
   const angle=index/12*Math.PI*2,radius=13+(index%4)*5;
   return [0,1,2].map(step=>findOpenSpawn({x:origin.x+Math.cos(angle+step*2.05)*radius,z:origin.z+Math.sin(angle+step*2.05)*radius}));
@@ -623,7 +629,7 @@ function makeStudent(index,origin){
     badge.position.set(.16,1.2,.22);group.add(badge);
   }
   group.position.set(origin.x,0,origin.z);world.add(group);
-  ambientStudents.push({group,legL,legR,armL,armR,config,destinations:npcRoute(origin,index),target:0,speed:config.role==='Security'?.82:1.05+(index%3)*.13,phase:index*.8,wait:index*.18,walkPhase:0,socialWith:null,socialTime:0,socialCooldown:5+(index%5)*3});
+  ambientStudents.push({group,body,head,hair,legL,legR,armL,armR,config,destinations:npcRoute(origin,index),target:0,speed:config.role==='Security'?.82:1.05+(index%3)*.13,phase:index*.8,wait:index*.18,walkPhase:0,socialWith:null,socialTime:0,socialCooldown:5+(index%5)*3,isSitting:false});
 }
 function startAmbientStudents(origin){
   ambientStudents.forEach(npc=>world.remove(npc.group));ambientStudents.length=0;
@@ -639,6 +645,17 @@ function startAmbientStudents(origin){
   }
   if(npcPromptText)npcPromptText.textContent='Move close to a campus character to talk.';
 }
+function setNpcSitting(npc,sitting){
+  npc.isSitting=sitting;
+  npc.group.position.y=sitting?.18:0;
+  npc.body.position.y=sitting?.82:1.05;
+  npc.head.position.y=sitting?1.39:1.62;
+  npc.hair.position.y=sitting?1.46:1.69;
+  npc.armL.position.y=sitting?.86:1.12;npc.armR.position.y=sitting?.86:1.12;
+  npc.legL.position.y=sitting?.34:.39;npc.legR.position.y=sitting?.34:.39;
+  npc.legL.rotation.x=sitting?1.12:0;npc.legR.rotation.x=sitting?1.12:0;
+  npc.armL.rotation.x=sitting?-.5:0;npc.armR.rotation.x=sitting?-.5:0;
+}
 function updateAmbientStudents(dt){
   for(const npc of ambientStudents){
     if(npc===activeNpc){npc.group.lookAt(player.position.x,0,player.position.z);continue;}
@@ -649,13 +666,17 @@ function updateAmbientStudents(dt){
       continue;
     }
     npc.socialCooldown=Math.max(0,npc.socialCooldown-dt);
-    if(npc.wait>0){npc.wait-=dt;continue;}
+    if(npc.wait>0){npc.wait-=dt;if(npc.wait<=0&&npc.isSitting)setNpcSitting(npc,false);continue;}
     if(npc.socialCooldown===0&&!npc.socialWith){
       const partner=ambientStudents.find(other=>other!==npc&&other!==activeNpc&&!other.socialWith&&other.socialTime<=0&&Math.hypot(other.group.position.x-npc.group.position.x,other.group.position.z-npc.group.position.z)<3.8);
       if(partner){npc.socialWith=partner;partner.socialWith=npc;npc.socialTime=partner.socialTime=3.2+Math.random()*2.2;npc.wait=partner.wait=0;continue;}
     }
     const destination=npc.destinations[npc.target],dx=destination.x-npc.group.position.x,dz=destination.z-npc.group.position.z,distance=Math.hypot(dx,dz);
-    if(distance<1.1){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.8+(npc.target%3)*.55;continue;}
+    if(distance<1.1){
+      if(destination.rest){setNpcSitting(npc,true);npc.wait=5+(npc.target%4)*2;}
+      else npc.wait=.8+(npc.target%3)*.55;
+      npc.target=(npc.target+1)%npc.destinations.length;continue;
+    }
     const activityFactor=campusActivityPeriod==='Break'?1.08:campusActivityPeriod==='Classes'?.82:campusActivityPeriod==='Dispersal'?1.12:1;
     const step=Math.min(distance,npc.speed*activityFactor*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
     const tooClose=ambientStudents.some(other=>other!==npc&&Math.hypot(other.group.position.x-nx,other.group.position.z-nz)<.85);
