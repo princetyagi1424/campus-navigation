@@ -81,3 +81,7 @@
 .npc-dialogue>#npc-dialogue-next{float:right}
 @media(max-width:700px){.npc-prompt{bottom:172px;font-size:9px;gap:7px;padding:7px 8px 7px 11px}.npc-prompt button{padding:7px 10px;font-size:9px}.npc-dialogue{bottom:165px;width:calc(100vw - 24px);padding:12px 13px}.npc-dialogue p{font-size:11px;margin:10px 0}}
 @media(orientation:landscape) and (max-height:500px){.npc-prompt{bottom:45px}.npc-dialogue{bottom:40px;left:auto;right:14px;transform:none;width:310px}}
+
+/* In-map preview is intentionally clean; gameplay HUD and touch controls appear only in 3D mode. */
+body:not(.world-3d-active) .mission-card,body:not(.world-3d-active) .map-card,body:not(.world-3d-active) .quest-panel,body:not(.world-3d-active) .game-toast,body:not(.world-3d-active) .npc-prompt,body:not(.world-3d-active) .npc-dialogue,body:not(.world-3d-active) .help-pill,body:not(.world-3d-active) .touch-controls,body:not(.world-3d-active) .bottom-note{display:none!important}
+@media(prefers-reduced-motion:reduce){.loader,.quest-track span,.game-toast{animation:none!important;transition:none!important}}
