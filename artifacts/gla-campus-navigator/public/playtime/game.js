@@ -10,7 +10,7 @@ const OVERPASS = [
   'https://overpass.nchc.org.tw/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'
 ];
-const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v2';
+const CAMPUS_CACHE_KEY = 'gla-playtime-osm-v3';
 const CAMPUS_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 21;
 const canvas = document.querySelector('#game-canvas');
 const mapFrame = document.querySelector('#campus-map-frame');
@@ -116,6 +116,35 @@ function parseHeight(tags) {
   if (Number.isFinite(levels) && levels >= 1 && levels <= 35) return levels * 3.25;
   return 8.5;
 }
+function makeFootprintShape(points) {
+  const shape = new THREE.Shape();
+  shape.moveTo(points[0].x, -points[0].z);
+  for (let i = 1; i < points.length; i++) shape.lineTo(points[i].x, -points[i].z);
+  shape.closePath();
+  return shape;
+}
+function addBuildingRoof(points, height, tags) {
+  const roof = new THREE.Mesh(new THREE.ShapeGeometry(makeFootprintShape(points)),new THREE.MeshStandardMaterial({color:tags['roof:colour']||tags['roof:color']||'#a9aaa5',roughness:.9,side:THREE.DoubleSide}));
+  roof.rotation.x=-Math.PI/2;roof.position.y=height+.035;roof.receiveShadow=true;world.add(roof);
+  if(!tags.roof||['flat','terrace'].includes(String(tags.roof).toLowerCase())){
+    const edge=points.map(p=>new THREE.Vector3(p.x,height+.32,p.z));edge.push(edge[0].clone());
+    world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(edge),new THREE.LineBasicMaterial({color:'#8d918c',transparent:true,opacity:.72})));
+  }
+}
+function addBuildingEntrance(points,height,baseColor){
+  if(height<4)return;let edge=null;
+  for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],length=Math.hypot(b.x-a.x,b.z-a.z);if(!edge||length>edge.length)edge={a,b,length};}
+  if(!edge||edge.length<5)return;
+  const {a,b}=edge,dx=b.x-a.x,dz=b.z-a.z,midX=(a.x+b.x)/2,midZ=(a.z+b.z)/2;
+  const center=points.reduce((v,p)=>({x:v.x+p.x/points.length,z:v.z+p.z/points.length}),{x:0,z:0});
+  let nx=midZ-center.z,nz=-(midX-center.x),n=Math.hypot(nx,nz)||1;nx/=n;nz/=n;const angle=-Math.atan2(dz,dx);
+  const door=new THREE.Mesh(new THREE.BoxGeometry(1.55,2.45,.12),new THREE.MeshStandardMaterial({color:'#263e50',roughness:.42,metalness:.18}));
+  door.position.set(midX+nx*.07,1.25,midZ+nz*.07);door.rotation.y=angle;door.castShadow=true;world.add(door);
+  const canopy=new THREE.Mesh(new THREE.BoxGeometry(3.2,.18,1.35),new THREE.MeshStandardMaterial({color:baseColor,roughness:.75}));
+  canopy.position.set(midX+nx*.62,2.72,midZ+nz*.62);canopy.rotation.y=angle;canopy.castShadow=true;world.add(canopy);
+  const step=new THREE.Mesh(new THREE.BoxGeometry(2.5,.16,.8),new THREE.MeshStandardMaterial({color:'#b9b9b1',roughness:1}));
+  step.position.set(midX+nx*.48,.08,midZ+nz*.48);step.rotation.y=angle;world.add(step);
+}
 function addBuilding(element, index) {
   const pts = (element.geometry || []).map(p => localPoint(p.lat,p.lon));
   if (pts.length < 4) return;
@@ -123,18 +152,21 @@ function addBuilding(element, index) {
   if (pts.length < 3) return;
   const area = polygonArea(pts);
   if (area < 22 || area > 30000) return;
-  const shape = new THREE.Shape();
-  shape.moveTo(pts[0].x,-pts[0].z);
-  for (let i=1;i<pts.length;i++) shape.lineTo(pts[i].x,-pts[i].z);
-  shape.closePath();
-  const height = parseHeight(element.tags || {});
+  const shape = makeFootprintShape(pts);
+  const tags = element.tags || {};
+  const height = parseHeight(tags);
+  const mappedHeight = Number.parseFloat(String(tags.height || '').replace(/[^0-9.]/g,''));
+  const mappedLevels = Number.parseFloat(tags['building:levels'] || tags.levels || '');
+  const heightIsEstimated = !(mappedHeight >= 3 && mappedHeight <= 120) && !(mappedLevels >= 1 && mappedLevels <= 35);
   const geometry = new THREE.ExtrudeGeometry(shape,{depth:height,bevelEnabled:false,curveSegments:1});
   geometry.rotateX(-Math.PI/2);
-  const material = new THREE.MeshStandardMaterial({color:colorForBuilding(element.tags || {},index),roughness:.86});
+  const material = new THREE.MeshStandardMaterial({color:colorForBuilding(tags,index),roughness:.86});
   const mesh = new THREE.Mesh(geometry,material);
   mesh.castShadow = true; mesh.receiveShadow = true;
-  mesh.userData = { name: element.tags?.name || element.tags?.['name:en'] || 'Unnamed mapped building', tags: element.tags || {}, height, area, id: element.id };
+  mesh.userData = { name: tags.name || tags['name:en'] || 'Unnamed mapped building', tags, height, heightIsEstimated, area, id: element.id, source: 'OpenStreetMap footprint' };
   world.add(mesh); buildingMeshes.push(mesh); collisionPolygons.push(pts);
+  addBuildingRoof(pts,height,tags);
+  addBuildingEntrance(pts,height,material.color.getHexString());
   // Repeated facade windows add architectural scale without inventing a building footprint.
   const windowGeo = new THREE.BoxGeometry(1.18, 1.12, .075);
   const windowMat = new THREE.MeshStandardMaterial({color:'#496d83', roughness:.34, metalness:.12});
@@ -316,7 +348,7 @@ function addCampus(elements) {
   scatterGreenery();
   countEl.textContent=String(buildingMeshes.length);
   const extra=document.querySelector('#world-details');
-  if(extra)extra.textContent=`${pathCount} paths · ${greenCount} green areas · ${pitchCount} sports areas · ${treeCount} trees`;
+  if(extra)extra.textContent=`${pathCount} mapped roads/paths · ${greenCount} green zones · ${pitchCount} sports areas · ${treeCount} trees · building footprints from OpenStreetMap; untagged heights are estimated`;
   return buildingMeshes.length;
 }
 
@@ -468,8 +500,8 @@ function selectBuilding(event){
     selectedMesh=hit.object;
     const info=selectedMesh.userData;
     placeName.textContent=info.name;
-    selectedInfo.textContent=`Mapped footprint · ${Math.round(info.area)} m² · ${info.height.toFixed(1)} m model height`;
-    if(info.name==='Unnamed mapped building')selectedInfo.textContent='This footprint is mapped in OpenStreetMap, but no verified public name is attached. Model height is estimated.';
+    selectedInfo.textContent=`OSM footprint · ${Math.round(info.area)} m² · ${info.height.toFixed(1)} m ${info.heightIsEstimated?'estimated':'mapped'} height`;
+    if(info.name==='Unnamed mapped building')selectedInfo.textContent=`Mapped OpenStreetMap footprint · public building name unavailable · ${info.heightIsEstimated?'height estimated':'height from map tags'}.`;
     const name=String(info.name||'').toLowerCase();
     const references=[
       {match:['admin block','administration'],label:'Admin Block',src:'https://www.gla.ac.in/public/frontend/mathura/images/admin-blok.webp'},
@@ -633,7 +665,7 @@ async function start(){
     window.__gla3dReady = true;
     setWorldView('3d');
     loadDot.classList.add('ready');
-    statusEl.textContent='Mapped campus loaded · buildings, paths and grounds';
+    statusEl.textContent='Mapped campus loaded · real footprints with enhanced exterior detail';
     selectedInfo.textContent='WASD to move · drag to look · click a building to inspect its mapped footprint.';
     loading.hidden=true;
   }catch(error){
