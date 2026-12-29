@@ -9,6 +9,16 @@ const OVERPASS = [
   'https://overpass.kumi.systems/api/interpreter'
 ];
 const canvas = document.querySelector('#game-canvas');
+const mapFrame = document.querySelector('#campus-map-frame');
+const mapToggle = document.querySelector('#map-toggle');
+let activeView = 'map';
+function setWorldView(view) {
+  activeView = view;
+  const show3D = view === '3d';
+  canvas.style.display = show3D ? 'block' : 'none';
+  mapFrame.style.display = show3D ? 'none' : 'block';
+  if (mapToggle) mapToggle.textContent = show3D ? '2D Map' : '3D World';
+}
 const loading = document.querySelector('#loading-overlay');
 const statusEl = document.querySelector('#load-status');
 const loadDot = document.querySelector('#load-dot');
@@ -96,7 +106,7 @@ function pointInPolygon(p, poly) {
   return inside;
 }
 function parseHeight(tags) {
-  const h = Number.parseFloat(String(tags.height || '').replace(/[^d.]/g,''));
+  const h = Number.parseFloat(String(tags.height || '').replace(/[^0-9.]/g,''));
   if (Number.isFinite(h) && h >= 3 && h <= 120) return h;
   const levels = Number.parseFloat(tags['building:levels'] || tags.levels || '');
   if (Number.isFinite(levels) && levels >= 1 && levels <= 35) return levels * 3.25;
@@ -440,6 +450,7 @@ document.querySelectorAll('[data-move]').forEach(button=>{
   ['pointerup','pointercancel','lostpointercapture'].forEach(type=>button.addEventListener(type,()=>touch.delete(direction)));
 });
 document.querySelector('#touch-vehicle').addEventListener('click',toggleVehicle);
+mapToggle?.addEventListener('click', () => setWorldView(activeView === '3d' ? 'map' : '3d'));
 document.querySelector('#day-toggle').addEventListener('click',()=>{
   nightMode=!nightMode;
   scene.background.set(nightMode?'#101a34':'#9bc4df');
@@ -475,6 +486,7 @@ async function start(){
     player.position.set(start.x,0,start.z);
     car.position.copy(player.position);
     worldReady=true;
+    setWorldView('3d');
     loadDot.classList.add('ready');
     statusEl.textContent='Mapped campus loaded · buildings, paths and grounds';
     selectedInfo.textContent='WASD to move · drag to look · click a building to inspect its mapped footprint.';
@@ -484,6 +496,7 @@ async function start(){
     statusEl.textContent='Campus geometry could not be loaded';
     loadDot.style.background='#ff7777';
     errorToast.hidden=false;
+    setWorldView('map');
     errorToast.textContent='Could not load the real mapped campus footprints right now. Please retry when the OpenStreetMap data service is available. The game will not substitute guessed building positions. Details: '+(error?.message||'Unknown error');
     const retry=document.createElement('button');
     retry.textContent='Retry loading campus';
