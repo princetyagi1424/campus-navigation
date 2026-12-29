@@ -1049,7 +1049,7 @@ async function start(){
     addPlayablePracticeWorld();
     placeName.textContent='Practice World';
     countEl.textContent='0';
-    const worldDetails=document.querySelector('#world-details');if(worldDetails)worldDetails.textContent='Offline practice arena · not a mapped campus';
+    const worldDetails=document.querySelector('#world-details');if(worldDetails)worldDetails.textContent='Practice arena · map-independent, not a mapped campus';
     selectedInfo.textContent='Practice World · WASD / touch controls to move · drag to look · V to drive. Verified GLA building footprints will load when the map service responds.';
     loading.hidden=true;
   }
