@@ -582,6 +582,15 @@ const npcDialogueName=document.querySelector('#npc-dialogue-name');
 const npcDialogueText=document.querySelector('#npc-dialogue-text');
 const npcDialogueNext=document.querySelector('#npc-dialogue-next');
 const npcDialogueClose=document.querySelector('#npc-dialogue-close');
+const campusClockLabel=document.querySelector('#campus-clock');
+let campusClockMinutes=9*60,campusClockCarry=0,campusActivityPeriod='Morning';
+function updateCampusClock(dt){
+  campusClockCarry+=dt*12;
+  if(campusClockCarry>=1){const minutes=Math.floor(campusClockCarry);campusClockCarry-=minutes;campusClockMinutes=(campusClockMinutes+minutes)%(24*60);}
+  const hour=Math.floor(campusClockMinutes/60),minute=campusClockMinutes%60;
+  campusActivityPeriod=hour<10?'Arrival':hour<13?'Classes':hour<14?'Break':hour<17?'Afternoon':hour<19?'Dispersal':'Evening';
+  if(campusClockLabel)campusClockLabel.textContent=String(hour%12||12).padStart(2,'0')+':'+String(minute).padStart(2,'0')+' '+(hour<12?'AM':'PM')+' · '+campusActivityPeriod;
+}
 let nearbyNpc=null,activeNpc=null,dialogueLine=0;
 function npcRoute(origin,index){
   const candidates=pedestrianWaypoints
@@ -647,7 +656,8 @@ function updateAmbientStudents(dt){
     }
     const destination=npc.destinations[npc.target],dx=destination.x-npc.group.position.x,dz=destination.z-npc.group.position.z,distance=Math.hypot(dx,dz);
     if(distance<1.1){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.8+(npc.target%3)*.55;continue;}
-    const step=Math.min(distance,npc.speed*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
+    const activityFactor=campusActivityPeriod==='Break'?1.08:campusActivityPeriod==='Classes'?.82:campusActivityPeriod==='Dispersal'?1.12:1;
+    const step=Math.min(distance,npc.speed*activityFactor*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
     const tooClose=ambientStudents.some(other=>other!==npc&&Math.hypot(other.group.position.x-nx,other.group.position.z-nz)<.85);
     if(!collides(nx,nz)&&!tooClose){
       npc.group.position.x=nx;npc.group.position.z=nz;npc.group.rotation.y=Math.atan2(dx,-dz);
@@ -771,7 +781,8 @@ function updateMovement(dt){
   if(len>0){
     dx=dx/len*speed;dz=dz/len*speed;
     const target=vehicleMode?car:player,nextX=target.position.x+dx,nextZ=target.position.z+dz;
-    if(!collides(nextX,nextZ,vehicleMode?1.45:.58)){target.position.x=nextX;target.position.z=nextZ;}
+    const npcBlocked=ambientStudents.some(npc=>Math.hypot(npc.group.position.x-nextX,npc.group.position.z-nextZ)<(vehicleMode?1.8:.82));
+    if(!npcBlocked&&!collides(nextX,nextZ,vehicleMode?1.45:.58)){target.position.x=nextX;target.position.z=nextZ;}
     target.rotation.y=yaw;
     if(vehicleMode)carWheels.forEach(w=>w.rotation.x-=dt*8);
   }
@@ -793,7 +804,7 @@ let lastTime=performance.now();
 function animate(now){
   requestAnimationFrame(animate);
   const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;
-  if(worldReady){updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCampusTraffic(dt);updateNpcProximity();updateCamera(dt);}
+  if(worldReady){updateCampusClock(dt);updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCampusTraffic(dt);updateNpcProximity();updateCamera(dt);}
   renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
