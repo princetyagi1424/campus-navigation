@@ -148,10 +148,17 @@ function disposeObject3D(root){
     materials.filter(Boolean).forEach(material=>{if(material.map?.dispose)material.map.dispose();if(material.dispose)material.dispose();});
   });
 }
-function polygonArea(points) {
+function signedPolygonArea(points) {
   let area = 0;
   for (let i=0,j=points.length-1;i<points.length;j=i++) area += points[j].x*points[i].z-points[i].x*points[j].z;
-  return Math.abs(area/2);
+  return area/2;
+}
+function polygonArea(points) { return Math.abs(signedPolygonArea(points)); }
+// Return a consistently outward-facing normal for an edge in the XZ ground plane.
+// Unlike centroid-to-edge vectors, this remains correct for concave footprints.
+function outwardEdgeNormal(a,b,winding) {
+  const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz)||1;
+  return winding>=0?{x:dz/length,z:-dx/length}:{x:-dz/length,z:dx/length};
 }
 function registerCollisionPolygon(poly){
   collisionPolygons.push(poly);
@@ -197,9 +204,9 @@ function addBuildingEntrance(points,height,baseColor){
   if(height<4)return;let edge=null;
   for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],length=Math.hypot(b.x-a.x,b.z-a.z);if(!edge||length>edge.length)edge={a,b,length};}
   if(!edge||edge.length<5)return;
-  const {a,b}=edge,dx=b.x-a.x,dz=b.z-a.z,midX=(a.x+b.x)/2,midZ=(a.z+b.z)/2;
-  const center=points.reduce((v,p)=>({x:v.x+p.x/points.length,z:v.z+p.z/points.length}),{x:0,z:0});
-  let nx=midZ-center.z,nz=-(midX-center.x),n=Math.hypot(nx,nz)||1;nx/=n;nz/=n;const angle=-Math.atan2(dz,dx);
+  const {a,b}=edge,midX=(a.x+b.x)/2,midZ=(a.z+b.z)/2;
+  const {x:nx,z:nz}=outwardEdgeNormal(a,b,signedPolygonArea(points));
+  const angle=Math.atan2(nx,nz);
   const door=new THREE.Mesh(new THREE.BoxGeometry(1.55,2.45,.12),new THREE.MeshStandardMaterial({color:'#263e50',roughness:.42,metalness:.18}));
   door.position.set(midX+nx*.07,1.25,midZ+nz*.07);door.rotation.y=angle;door.castShadow=true;world.add(door);
   const canopy=new THREE.Mesh(new THREE.BoxGeometry(3.2,.18,1.35),new THREE.MeshStandardMaterial({color:baseColor,roughness:.75}));
@@ -233,19 +240,24 @@ function addBuilding(element, index) {
   const windowGeo = new THREE.BoxGeometry(1.18, 1.12, .075);
   const windowMat = new THREE.MeshStandardMaterial({color:'#496d83', roughness:.34, metalness:.12});
   const instances = [];
-  const center = pts.reduce((a,p)=>({x:a.x+p.x/pts.length,z:a.z+p.z/pts.length}),{x:0,z:0});
+  const winding=signedPolygonArea(pts);
   const taggedLevels=Number.parseFloat(tags['building:levels']||tags.levels||'');
-  const floors=Math.max(1,Math.min(12,Number.isFinite(taggedLevels)&&taggedLevels>=1?Math.round(taggedLevels):Math.floor(height/3.15)));
+  const taggedFloorCount=Number.isFinite(taggedLevels)&&taggedLevels>=1?Math.round(taggedLevels):Math.floor(height/3.15);
+  const floors=Math.max(1,Math.min(12,taggedFloorCount,Math.floor((height-.3)/3.05)));
   for(let e=0;e<pts.length;e++){
     const a=pts[e], b=pts[(e+1)%pts.length], dx=b.x-a.x, dz=b.z-a.z, len=Math.hypot(dx,dz);
-    const steps=Math.floor(len/3.4);
+    const steps=Math.min(24,Math.floor(len/3.4));
     if(steps<1)continue;
-    const mx=(a.x+b.x)/2, mz=(a.z+b.z)/2;
-    let nx=mz-center.z, nz=-(mx-center.x), nl=Math.hypot(nx,nz)||1; nx/=nl; nz/=nl;
-    const angle=-Math.atan2(dz,dx);
-    for(let floor=0;floor<floors;floor++)for(let w=0;w<steps;w++){
-      const t=(w+.5)/steps;
-      instances.push({x:a.x+dx*t+nx*.045,z:a.z+dz*t+nz*.045,y:floor*3.05+1.85,angle});
+    const {x:nx,z:nz}=outwardEdgeNormal(a,b,winding);
+    // A window's local +Z face points outward; its local X axis follows the wall.
+    const angle=Math.atan2(nx,nz);
+    for(let floor=0;floor<floors;floor++){
+      const y=floor*3.05+1.78;
+      if(y+0.56>height-.12)continue;
+      for(let w=0;w<steps;w++){
+        const t=(w+.5)/steps;
+        instances.push({x:a.x+dx*t+nx*.055,z:a.z+dz*t+nz*.055,y,angle});
+      }
     }
   }
   if(instances.length){
