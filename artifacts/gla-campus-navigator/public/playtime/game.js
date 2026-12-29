@@ -108,6 +108,23 @@ function updateLocalShadowFocus() {
 
 const world = new THREE.Group();
 scene.add(world);
+// Immutable materials shared by mapped ground features. Sharing these avoids
+// allocating duplicate WebGL materials for every OSM way.
+const campusMaterials = {
+  road: new THREE.MeshStandardMaterial({color:'#626b70',roughness:1,side:THREE.DoubleSide}),
+  footpath: new THREE.MeshStandardMaterial({color:'#b9b4a5',roughness:1,side:THREE.DoubleSide}),
+  green: new THREE.MeshStandardMaterial({color:'#78966a',roughness:1,side:THREE.DoubleSide}),
+  wood: new THREE.MeshStandardMaterial({color:'#456f4b',roughness:1,side:THREE.DoubleSide}),
+  pitchDefault: new THREE.MeshStandardMaterial({color:'#477d52',roughness:.95,side:THREE.DoubleSide}),
+  pitchTennis: new THREE.MeshStandardMaterial({color:'#547c78',roughness:.95,side:THREE.DoubleSide}),
+  pitchBasketball: new THREE.MeshStandardMaterial({color:'#9a7958',roughness:.95,side:THREE.DoubleSide}),
+  water: new THREE.MeshStandardMaterial({color:'#4f9ab6',roughness:.24,metalness:.08,transparent:true,opacity:.88,side:THREE.DoubleSide}),
+  parking: new THREE.MeshStandardMaterial({color:'#858b8b',roughness:1,side:THREE.DoubleSide}),
+  campusBoundary: new THREE.LineBasicMaterial({color:'#8ee0b8',transparent:true,opacity:.72}),
+  pitchOutline: new THREE.LineBasicMaterial({color:'#f4f1df',transparent:true,opacity:.8})
+};
+const campusBoundaryLinePositions = [];
+const pitchOutlineLinePositions = [];
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: '#66845e', roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.08;
@@ -352,7 +369,7 @@ function addPath(element) {
     if(i<cleanCoords.length-1){const base=i*2;indices.push(base,base+1,base+2,base+2,base+1,base+3);}
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
-  const mat=new THREE.MeshStandardMaterial({color:foot?'#b9b4a5':'#626b70',roughness:1,side:THREE.DoubleSide});
+  const mat=foot?campusMaterials.footpath:campusMaterials.road;
   const ribbon=new THREE.Mesh(geo,mat);ribbon.receiveShadow=true;world.add(ribbon);
   if(['footway','path','pedestrian','steps','cycleway','living_street','residential','service'].includes(highway)){
     pedestrianRoutes.push(coords);
@@ -382,7 +399,7 @@ function addGreen(element,index){
   const area=polygonArea(pts);if(area<45||area>90000)return;
   const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
   const tag=element.tags||{},isWood=tag.landuse==='forest'||tag.natural==='wood';
-  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:isWood?'#456f4b':'#78966a',roughness:1,side:THREE.DoubleSide}));
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),isWood?campusMaterials.wood:campusMaterials.green);
   mesh.rotation.x=-Math.PI/2;mesh.position.y=.006;mesh.receiveShadow=true;world.add(mesh);
   greenPolygons.push(pts);greenCount++;
 }
@@ -393,23 +410,24 @@ function addPitch(element,index){
   const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
   const kind=String(element.tags?.sport||element.tags?.leisure||'');
   const tint=kind.includes('tennis')?'#547c78':kind.includes('basketball')?'#9a7958':'#477d52';
-  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:tint,roughness:.95,side:THREE.DoubleSide}));
+  const pitchMaterial=kind.includes('tennis')?campusMaterials.pitchTennis:kind.includes('basketball')?campusMaterials.pitchBasketball:campusMaterials.pitchDefault;
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),pitchMaterial);
   mesh.rotation.x=-Math.PI/2;mesh.position.y=.025;world.add(mesh);
   const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minZ=Math.min(...pts.map(p=>p.z)),maxZ=Math.max(...pts.map(p=>p.z));
-  const corners=[new THREE.Vector3(minX,.06,minZ),new THREE.Vector3(maxX,.06,minZ),new THREE.Vector3(maxX,.06,maxZ),new THREE.Vector3(minX,.06,maxZ),new THREE.Vector3(minX,.06,minZ)];
-  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(corners),new THREE.LineBasicMaterial({color:'#f4f1df',transparent:true,opacity:.8})));
+  const corners=[[minX,.06,minZ,maxX,.06,minZ],[maxX,.06,minZ,maxX,.06,maxZ],[maxX,.06,maxZ,minX,.06,maxZ],[minX,.06,maxZ,minX,.06,minZ]];
+  corners.forEach(segment=>pitchOutlineLinePositions.push(...segment));
   pitchPolygons.push(pts);pitchCount++;
 }
 function addWater(element){
   const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));if(pts.length<4)return;
   const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
-  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:'#4f9ab6',roughness:.24,metalness:.08,transparent:true,opacity:.88,side:THREE.DoubleSide}));
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),campusMaterials.water);
   mesh.rotation.x=-Math.PI/2;mesh.position.y=.035;world.add(mesh);
 }
 function addParking(element){
   const pts=(element.geometry||[]).map(p=>localPoint(p.lat,p.lon));if(pts.length<4)return;
   const shape=new THREE.Shape();shape.moveTo(pts[0].x,-pts[0].z);for(let i=1;i<pts.length;i++)shape.lineTo(pts[i].x,-pts[i].z);shape.closePath();
-  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({color:'#858b8b',roughness:1,side:THREE.DoubleSide}));
+  const mesh=new THREE.Mesh(new THREE.ShapeGeometry(shape),campusMaterials.parking);
   mesh.rotation.x=-Math.PI/2;mesh.position.y=.018;world.add(mesh);
 }
 function addCampusNode(element){
@@ -582,6 +600,19 @@ function freezeStaticCampusTransforms() {
   world.updateMatrixWorld(true);
 }
 
+function flushGroundDetailLines() {
+  const batches=[
+    [campusBoundaryLinePositions,campusMaterials.campusBoundary],
+    [pitchOutlineLinePositions,campusMaterials.pitchOutline]
+  ];
+  for(const [positions,material] of batches){
+    if(!positions.length)continue;
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.computeBoundingSphere();
+    world.add(new THREE.LineSegments(geometry,material));
+  }
+}
 function flushBuildingDetailLines() {
   if(buildingOutlinePositions.length){
     const geometry=new THREE.BufferGeometry();
@@ -598,6 +629,8 @@ function addCampus(elements) {
   facadeWindowInstances.length=0;
   buildingOutlinePositions.length=0;
   buildingRoofEdgePositions.length=0;
+  campusBoundaryLinePositions.length=0;
+  pitchOutlineLinePositions.length=0;
   campusBoundaryPolygons.length=0;
   const boundaryElements=elements.filter(e=>(e.tags?.amenity==='university'||['education','institutional'].includes(e.tags?.landuse))&&e.geometry?.length>=4);
   boundaryElements.forEach(e=>{const pts=e.geometry.map(p=>localPoint(p.lat,p.lon));if(pts.length>=3)campusBoundaryPolygons.push(pts);});
@@ -608,7 +641,7 @@ function addCampus(elements) {
     const center=points.reduce((v,p)=>({x:v.x+p.x/points.length,z:v.z+p.z/points.length}),{x:0,z:0});
     return campusBoundaryPolygons.some(poly=>pointInPolygon(center,poly)||points.some(p=>pointInPolygon(p,poly)));
   };
-  campusBoundaryPolygons.forEach(poly=>{const points=poly.map(p=>new THREE.Vector3(p.x,.085,p.z));points.push(points[0]);world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#8ee0b8',transparent:true,opacity:.72})));});
+  campusBoundaryPolygons.forEach(poly=>{for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];campusBoundaryLinePositions.push(a.x,.085,a.z,b.x,.085,b.z);}});
   const buildings=elements.filter(e=>e.tags?.building&&e.geometry?.length>=4&&inCampus(e));
   const paths=elements.filter(e=>e.tags?.highway&&e.geometry?.length>=2&&inCampus(e));
   const greens=elements.filter(e=>(e.tags?.landuse==='grass'||e.tags?.landuse==='forest'||e.tags?.landuse==='meadow'||e.tags?.landuse==='recreation_ground'||e.tags?.natural==='wood')&&e.geometry?.length>=4&&inCampus(e));
@@ -619,7 +652,7 @@ function addCampus(elements) {
   const nodes=elements.filter(e=>e.type==='node'&&e.tags&&e.tags.natural!=='tree'&&inCampus(e));
   const amenityWays=elements.filter(e=>e.type==='way'&&!e.tags?.building&&(e.tags?.shop||['bench','cafe','restaurant','fast_food','library','toilets','drinking_water','shelter'].includes(e.tags?.amenity))&&e.geometry?.length>=3&&inCampus(e));
   greens.forEach(addGreen);pitches.forEach(addPitch);parking.forEach(addParking);waters.forEach(addWater);
-  paths.forEach(addPath);buildings.forEach(addBuilding);flushBuildingDetailLines();flushFacadeWindows();trees.forEach(addMappedTree);nodes.forEach(addCampusNode);
+  paths.forEach(addPath);buildings.forEach(addBuilding);flushGroundDetailLines();flushBuildingDetailLines();flushFacadeWindows();trees.forEach(addMappedTree);nodes.forEach(addCampusNode);
   amenityWays.forEach(element=>{const points=element.geometry;const lat=points.reduce((sum,p)=>sum+p.lat,0)/points.length,lon=points.reduce((sum,p)=>sum+p.lon,0)/points.length;addCampusNode({type:'way',id:element.id,lat,lon,tags:element.tags});});
   scatterGreenery();
   startCampusTraffic();
