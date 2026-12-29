@@ -69,6 +69,7 @@ world.add(ground);
 
 const buildingMeshes = [];
 const collisionPolygons = [];
+const pedestrianWaypoints = [];
 const greenPolygons = [];
 const pitchPolygons = [];
 const keys = new Set();
@@ -222,6 +223,9 @@ function addPath(element) {
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
   const mat=new THREE.MeshStandardMaterial({color:foot?'#b9b4a5':'#626b70',roughness:1,side:THREE.DoubleSide});
   const ribbon=new THREE.Mesh(geo,mat);ribbon.receiveShadow=true;world.add(ribbon);
+  if(['footway','path','pedestrian','steps','cycleway','living_street','residential','service'].includes(highway)){
+    for(const point of coords){if(!pedestrianWaypoints.some(p=>Math.hypot(p.x-point.x,p.z-point.z)<3))pedestrianWaypoints.push({x:point.x,z:point.z});}
+  }
   const points=coords.map(p=>new THREE.Vector3(p.x,.045,p.z));
   if(foot){
     world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#e2d9c7',transparent:true,opacity:.72})));
@@ -471,40 +475,133 @@ function updateMission(dt,now){
   });
 }
 const ambientStudents=[];
-const studentPalette=[0x3d7db5,0xc16d4d,0x6b8e59,0x8a6ab4,0xc09a45,0x4c9c91];
+const npcRoles=[
+  {role:'Student',color:0x3d7db5,dialogue:['Hi! I am heading to my next class.','The campus paths make it easier to get around.','I usually meet friends between lectures.']},
+  {role:'Student',color:0xc16d4d,dialogue:['Hey! Have you explored the campus yet?','The open areas are good places to take a break.','See you around campus!']},
+  {role:'Student',color:0x6b8e59,dialogue:['I am looking for a quiet place to study.','Try exploring the campus buildings and grounds.','Good luck with your day!']},
+  {role:'Student',color:0x8a6ab4,dialogue:['Just taking a walk before class.','Remember to check the campus map if you get lost.','Catch you later!']},
+  {role:'Student',color:0xc09a45,dialogue:['It is a good day to explore outside.','I am meeting my classmates nearby.','Have a good one!']},
+  {role:'Student',color:0x4c9c91,dialogue:['Welcome to the campus!','You can walk around and discover different areas.','See you later!']},
+  {role:'Faculty',color:0x42566f,dialogue:['Good day. Keep exploring and make the most of your time here.','Please be considerate of classes and study areas.','Have a productive day.']},
+  {role:'Campus staff',color:0x9b783f,dialogue:['Hello. Please keep the campus walkways clear.','If you need help, look for a campus information point.','Take care.']},
+  {role:'Student',color:0x9a6475,dialogue:['I am on my way to meet my friends.','There is always something new to discover around campus.','See you!']},
+  {role:'Security',color:0x3e6559,dialogue:['Welcome. Please follow campus access guidance.','Keep to designated walkways while exploring.','Stay safe.']}
+];
+const npcGeometry={
+  body:new THREE.CapsuleGeometry(.27,.62,4,8),
+  head:new THREE.SphereGeometry(.2,12,10),
+  hair:new THREE.SphereGeometry(.205,12,7,0,Math.PI*2,0,Math.PI*.48),
+  leg:new THREE.CylinderGeometry(.09,.11,.68,7),
+  badge:new THREE.BoxGeometry(.12,.2,.035)
+};
+const npcShared={
+  trousers:new THREE.MeshStandardMaterial({color:0x303c50,roughness:1}),
+  skin:new THREE.MeshStandardMaterial({color:0xc58c6a,roughness:1}),
+  hair:new THREE.MeshStandardMaterial({color:0x202126,roughness:1}),
+  security:new THREE.MeshStandardMaterial({color:0xd5c79a,roughness:.9})
+};
+const npcPrompt=document.querySelector('#npc-prompt');
+const npcPromptText=document.querySelector('#npc-prompt-text');
+const npcTalkButton=document.querySelector('#npc-talk');
+const npcDialogue=document.querySelector('#npc-dialogue');
+const npcDialogueName=document.querySelector('#npc-dialogue-name');
+const npcDialogueText=document.querySelector('#npc-dialogue-text');
+const npcDialogueNext=document.querySelector('#npc-dialogue-next');
+const npcDialogueClose=document.querySelector('#npc-dialogue-close');
+let nearbyNpc=null,activeNpc=null,dialogueLine=0;
+function npcRoute(origin,index){
+  const candidates=pedestrianWaypoints
+    .map(point=>({point,distance:Math.hypot(point.x-origin.x,point.z-origin.z)}))
+    .filter(item=>item.distance<150&&!collides(item.point.x,item.point.z))
+    .sort((a,b)=>a.distance-b.distance);
+  if(candidates.length>=3){
+    const chosen=[];
+    for(const item of candidates){
+      if(chosen.every(p=>Math.hypot(p.x-item.point.x,p.z-item.point.z)>12))chosen.push(item.point);
+      if(chosen.length===3)break;
+    }
+    if(chosen.length===3)return chosen;
+  }
+  const angle=index/12*Math.PI*2,radius=13+(index%4)*5;
+  return [0,1,2].map(step=>findOpenSpawn({x:origin.x+Math.cos(angle+step*2.05)*radius,z:origin.z+Math.sin(angle+step*2.05)*radius}));
+}
 function makeStudent(index,origin){
-  const group=new THREE.Group();
-  const shirt=new THREE.MeshStandardMaterial({color:studentPalette[index%studentPalette.length],roughness:.9});
-  const trousers=new THREE.MeshStandardMaterial({color:0x303c50,roughness:1});
-  const skin=new THREE.MeshStandardMaterial({color:index%3===0?0xb87955:0xd49b75,roughness:1});
-  const body=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.62,4,8),shirt);body.position.y=1.05;body.castShadow=true;group.add(body);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),skin);head.position.y=1.62;head.castShadow=true;group.add(head);
-  const hair=new THREE.Mesh(new THREE.SphereGeometry(.205,12,7,0,Math.PI*2,0,Math.PI*.48),new THREE.MeshStandardMaterial({color:index%2?0x25252a:0x171b20,roughness:1}));hair.position.y=1.69;group.add(hair);
-  const legGeo=new THREE.CylinderGeometry(.09,.11,.68,7);
-  const legL=new THREE.Mesh(legGeo,trousers),legR=new THREE.Mesh(legGeo,trousers);legL.position.set(-.13,.39,0);legR.position.set(.13,.39,0);group.add(legL,legR);
+  const config=npcRoles[index%npcRoles.length],group=new THREE.Group();
+  const shirt=new THREE.MeshStandardMaterial({color:config.color,roughness:.9});
+  const body=new THREE.Mesh(npcGeometry.body,shirt);body.position.y=1.05;body.castShadow=true;group.add(body);
+  const head=new THREE.Mesh(npcGeometry.head,npcShared.skin);head.position.y=1.62;head.castShadow=true;group.add(head);
+  const hair=new THREE.Mesh(npcGeometry.hair,npcShared.hair);hair.position.y=1.69;group.add(hair);
+  const legL=new THREE.Mesh(npcGeometry.leg,npcShared.trousers),legR=new THREE.Mesh(npcGeometry.leg,npcShared.trousers);
+  legL.position.set(-.13,.39,0);legR.position.set(.13,.39,0);group.add(legL,legR);
+  if(config.role==='Faculty'||config.role==='Security'){
+    const badge=new THREE.Mesh(npcGeometry.badge,config.role==='Security'?npcShared.security:new THREE.MeshStandardMaterial({color:0xe8e9e5}));
+    badge.position.set(.16,1.2,.22);group.add(badge);
+  }
   group.position.set(origin.x,0,origin.z);world.add(group);
-  const angle=index/6*Math.PI*2,radius=12+(index%3)*5;
-  const destinations=[0,1,2].map(step=>findOpenSpawn({x:origin.x+Math.cos(angle+step*2.1)*radius,z:origin.z+Math.sin(angle+step*2.1)*radius}));
-  ambientStudents.push({group,legL,legR,destinations,target:0,speed:1.1+(index%3)*.18,phase:index*.8,wait:index*.22});
+  ambientStudents.push({group,legL,legR,config,destinations:npcRoute(origin,index),target:0,speed:config.role==='Security'?.82:1.05+(index%3)*.13,phase:index*.8,wait:index*.18,walkPhase:0});
 }
 function startAmbientStudents(origin){
   ambientStudents.forEach(npc=>world.remove(npc.group));ambientStudents.length=0;
-  for(let i=0;i<6;i++){
-    const angle=i/6*Math.PI*2,spawn=findOpenSpawn({x:origin.x+Math.cos(angle)*9,z:origin.z+Math.sin(angle)*9});
+  nearbyNpc=null;activeNpc=null;if(npcPrompt)npcPrompt.hidden=true;if(npcDialogue)npcDialogue.hidden=true;
+  const count=innerWidth<760?8:12;
+  for(let i=0;i<count;i++){
+    const angle=i/count*Math.PI*2,spawn=findOpenSpawn({x:origin.x+Math.cos(angle)*10,z:origin.z+Math.sin(angle)*10});
     if(Math.hypot(spawn.x-origin.x,spawn.z-origin.z)<3)continue;
     makeStudent(i,spawn);
   }
+  if(npcPromptText)npcPromptText.textContent='Move close to a campus character to talk.';
 }
 function updateAmbientStudents(dt){
   for(const npc of ambientStudents){
+    if(npc===activeNpc){npc.group.lookAt(player.position.x,0,player.position.z);continue;}
     if(npc.wait>0){npc.wait-=dt;continue;}
     const destination=npc.destinations[npc.target],dx=destination.x-npc.group.position.x,dz=destination.z-npc.group.position.z,distance=Math.hypot(dx,dz);
-    if(distance<1.1){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.45+(npc.target%2)*.35;continue;}
+    if(distance<1.1){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.8+(npc.target%3)*.55;continue;}
     const step=Math.min(distance,npc.speed*dt),nx=npc.group.position.x+dx/distance*step,nz=npc.group.position.z+dz/distance*step;
-    if(!collides(nx,nz)){npc.group.position.x=nx;npc.group.position.z=nz;npc.group.rotation.y=Math.atan2(dx,-dz);npc.phase+=dt*5;npc.legL.rotation.x=Math.sin(npc.phase)*.42;npc.legR.rotation.x=-Math.sin(npc.phase)*.42;}
-    else{npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.6;}
+    const tooClose=ambientStudents.some(other=>other!==npc&&Math.hypot(other.group.position.x-nx,other.group.position.z-nz)<.85);
+    if(!collides(nx,nz)&&!tooClose){
+      npc.group.position.x=nx;npc.group.position.z=nz;npc.group.rotation.y=Math.atan2(dx,-dz);
+      npc.phase+=dt*5;npc.legL.rotation.x=Math.sin(npc.phase)*.42;npc.legR.rotation.x=-Math.sin(npc.phase)*.42;
+    }else if(collides(nx,nz)){npc.target=(npc.target+1)%npc.destinations.length;npc.wait=.6;}
+    else{npc.wait=.22;}
   }
 }
+function updateNpcProximity(){
+  if(activeNpc)return;
+  const target=vehicleMode?car:player;let nearest=null,best=5.2;
+  for(const npc of ambientStudents){
+    const distance=Math.hypot(npc.group.position.x-target.position.x,npc.group.position.z-target.position.z);
+    if(distance<best){best=distance;nearest=npc;}
+  }
+  nearbyNpc=nearest;
+  if(npcPrompt){npcPrompt.hidden=!nearest;if(nearest&&npcPromptText)npcPromptText.textContent='Talk to '+nearest.config.role+' · press E';}
+}
+function openNpcDialogue(){
+  if(!nearbyNpc||activeNpc)return;
+  activeNpc=nearbyNpc;dialogueLine=0;
+  activeNpc.wait=9999;
+  if(npcDialogueName)npcDialogueName.textContent=activeNpc.config.role;
+  if(npcDialogueText)npcDialogueText.textContent=activeNpc.config.dialogue[dialogueLine];
+  if(npcDialogueNext)npcDialogueNext.textContent='Next';
+  if(npcDialogue)npcDialogue.hidden=false;
+  if(npcPrompt)npcPrompt.hidden=true;
+  showGameToast('Talking to '+activeNpc.config.role);
+}
+function nextNpcDialogue(){
+  if(!activeNpc)return;
+  dialogueLine++;
+  if(dialogueLine>=activeNpc.config.dialogue.length){closeNpcDialogue();return;}
+  if(npcDialogueText)npcDialogueText.textContent=activeNpc.config.dialogue[dialogueLine];
+  if(npcDialogueNext)npcDialogueNext.textContent=dialogueLine===activeNpc.config.dialogue.length-1?'Finish':'Next';
+}
+function closeNpcDialogue(){
+  if(activeNpc){activeNpc.wait=.8;activeNpc=null;}
+  if(npcDialogue)npcDialogue.hidden=true;
+  updateNpcProximity();
+}
+npcTalkButton?.addEventListener('click',openNpcDialogue);
+npcDialogueNext?.addEventListener('click',nextNpcDialogue);
+npcDialogueClose?.addEventListener('click',closeNpcDialogue);
 const raycaster = new THREE.Raycaster();
 const pointerNdc = new THREE.Vector2();
 function selectBuilding(event){
@@ -595,7 +692,7 @@ let lastTime=performance.now();
 function animate(now){
   requestAnimationFrame(animate);
   const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;
-  if(worldReady){updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCamera(dt);}
+  if(worldReady){updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateNpcProximity();updateCamera(dt);}
   renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
@@ -605,6 +702,8 @@ window.addEventListener('keydown',e=>{
   if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))e.preventDefault();
   keys.add(key);
   if(key==='v'&&!e.repeat)toggleVehicle();
+  if(key==='e'&&!e.repeat){if(activeNpc)nextNpcDialogue();else openNpcDialogue();}
+  if(key==='escape'&&activeNpc)closeNpcDialogue();
 });
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{keys.clear();touch.clear();});
