@@ -945,7 +945,15 @@ function updateRenderQuality(now){
 }
 function animate(now){
   requestAnimationFrame(animate);
-  const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;updateRenderQuality(now);
+  const dt=Math.min((now-lastTime)/1000,.05);lastTime=now;
+  // The map preview is a separate 2D experience. Do not spend CPU/GPU time
+  // simulating NPCs or rendering a hidden WebGL canvas while it is active.
+  if(activeView!=='3d'){
+    qualityWindowStart=now;
+    qualityFrameCount=0;
+    return;
+  }
+  updateRenderQuality(now);
   if(worldReady){updateCampusClock(dt);updateMovement(dt);updateMission(dt,now);updateAmbientStudents(dt);updateCampusTraffic(dt);updateNpcProximity();updateCamera(dt);}
   renderer.render(scene,camera);
 }
