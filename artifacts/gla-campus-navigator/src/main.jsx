@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Navigation, MapPin, LocateFixed, Search, ArrowUpDown, Footprints, Clock3, Route, X, Crosshair, GraduationCap, Locate, ChevronRight, Info, LoaderCircle, ShieldCheck, BookOpen, ExternalLink, Download, Layers, Play, Square } from 'lucide-react';
+import { Navigation, MapPin, LocateFixed, Search, ArrowUpDown, Footprints, Clock3, Route, X, Crosshair, GraduationCap, Locate, ChevronRight, Info, LoaderCircle, ShieldCheck, BookOpen, ExternalLink, Download, Layers, Play, Square, Gamepad2 } from 'lucide-react';
 import './style.css';
 import { haversine, nodeDistance, nearestGraphNode, dijkstra, graphInstructions, projectOnRoute, trimRoute } from './routing-core.js';
 import CampusMap from './CampusMap.jsx';
@@ -461,7 +461,7 @@ function App() {
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><GraduationCap size={22}/></div><div><div className="brand-title">GLA <span>Campus Navigator</span></div><div className="brand-sub">YOUR CAMPUS. YOUR WAY.</div></div></div>
-      <div className="header-actions"><div className="top-status"><span className="live-dot"/> OpenStreetMap <span className="top-divider">·</span> Pedestrian routing</div><button className="directory-app-btn" onClick={() => setDirectoryOpen(true)} aria-haspopup="dialog"><BookOpen size={15}/><span>Campus directory</span></button>{!isInstalled && !isEmbeddedShell && <button className="install-app-btn" onClick={installApp}><Download size={15}/><span>Install app</span></button>}</div>
+      <div className="header-actions"><div className="top-status"><span className="live-dot"/> OpenStreetMap <span className="top-divider">·</span> Pedestrian routing</div><button className="directory-app-btn" onClick={() => setDirectoryOpen(true)} aria-haspopup="dialog"><BookOpen size={15}/><span>Campus directory</span></button><button className="directory-app-btn playtime-app-btn" onClick={() => { window.location.href = `${import.meta.env.BASE_URL}playtime/`; }}><Gamepad2 size={15}/><span>Playtime</span><b>NEW</b></button>{!isInstalled && !isEmbeddedShell && <button className="install-app-btn" onClick={installApp}><Download size={15}/><span>Install app</span></button>}</div>
     </header>
     <main className="workspace">
       <aside className="sidebar">
