@@ -14,6 +14,9 @@ const statusEl = document.querySelector('#load-status');
 const loadDot = document.querySelector('#load-dot');
 const countEl = document.querySelector('#building-count');
 const selectedInfo = document.querySelector('#selected-info');
+const buildingPhotoWrap=document.querySelector('#building-photo-wrap');
+const buildingPhoto=document.querySelector('#building-photo');
+const buildingPhotoCaption=document.querySelector('#building-photo-caption');
 const placeName = document.querySelector('#place-name');
 const errorToast = document.querySelector('#error-toast');
 const modeLabel = document.querySelector('#mode-label');
@@ -294,8 +297,29 @@ function selectBuilding(event){
     selectedMesh=hit.object;
     const info=selectedMesh.userData;
     placeName.textContent=info.name;
-    selectedInfo.textContent=`Mapped footprint · ${Math.round(info.area)} m² · estimated height ${info.height.toFixed(1)} m`;
-    if(info.name==='Unnamed mapped building')selectedInfo.textContent='This building footprint exists in OpenStreetMap, but no verified public name is attached.';
+    selectedInfo.textContent=`Mapped footprint · ${Math.round(info.area)} m² · ${info.height.toFixed(1)} m model height`;
+    if(info.name==='Unnamed mapped building')selectedInfo.textContent='This footprint is mapped in OpenStreetMap, but no verified public name is attached. Model height is estimated.';
+    const name=String(info.name||'').toLowerCase();
+    const references=[
+      {match:['admin block','administration'],label:'Admin Block',src:'https://www.gla.ac.in/public/frontend/mathura/images/admin-blok.webp'},
+      {match:['pharmaceutical','pharmacy'],label:'Institute of Pharmaceutical Research',src:'https://www.gla.ac.in/public/frontend/mathura/images/pharmaceutical-research-img.webp'},
+      {match:['computer engineering','computer application'],label:'Department of Computer Engineering & Application',src:'https://www.gla.ac.in/public/frontend/mathura/images/computer-engineering-application.webp'},
+      {match:['electronics','electrical engineering'],label:'Department of Electronics & Communications and Electrical Engineering',src:'https://www.gla.ac.in/public/frontend/mathura/images/electronic-com.webp'},
+      {match:['business management','management'],label:'Institute of Business Management',src:'https://www.gla.ac.in/public/frontend/mathura/images/business-manage.webp'},
+      {match:['civil engineering'],label:'Department of Civil Engineering',src:'https://www.gla.ac.in/public/frontend/mathura/images/civil-eng.webp'},
+      {match:['mechanical engineering'],label:'Department of Mechanical Engineering',src:'https://www.gla.ac.in/public/frontend/mathura/images/mechanical-eng.webp'},
+      {match:['girls hostel','girl hostel'],label:'Girls Hostel',src:'https://www.gla.ac.in/public/frontend/mathura/images/girls-hostel_img.webp'},
+      {match:['boys hostel','boy hostel'],label:'Boys Hostel',src:'https://www.gla.ac.in/public/frontend/mathura/images/boys-hostel_img.webp'},
+      {match:['sports facility','sports facilities','sports complex'],label:'Sports Facilities',src:'https://www.gla.ac.in/public/frontend/mathura/images/sports-faci.webp'},
+      {match:['polytechnic'],label:'University Polytechnic',src:'https://www.gla.ac.in/public/frontend/mathura/images/uni-politec.webp'},
+      {match:['applied science','humanities'],label:'Institute of Applied Science and Humanities',src:'https://www.gla.ac.in/public/frontend/mathura/images/applied-science.webp'}
+    ];
+    const reference=references.find(item=>item.match.some(term=>name.includes(term)));
+    if(reference){
+      buildingPhoto.src=reference.src;buildingPhoto.alt=reference.label+' — official GLA University reference';
+      buildingPhotoCaption.textContent=reference.label+' · official GLA virtual-tour image';
+      buildingPhotoWrap.hidden=false;
+    }else{buildingPhotoWrap.hidden=true;buildingPhoto.removeAttribute('src');}
   }
 }
 function collides(x,z){
@@ -306,7 +330,7 @@ function toggleVehicle(){
   vehicleMode=!vehicleMode;
   player.visible=!vehicleMode;car.visible=vehicleMode;
   modeLabel.textContent=vehicleMode?'VEHICLE':'ON FOOT';
-  selectedInfo.textContent=vehicleMode?'Vehicle mode · press V or tap Vehicle to return on foot.':'On foot · use WASD or the touch pad to explore.';
+  selectedInfo.textContent=vehicleMode?'Vehicle mode · press V or tap Vehicle to return on foot.':'On foot · use WASD or the touch pad to explore.';buildingPhotoWrap.hidden=true;
 }
 function updateMovement(dt){
   const forward=keys.has('w')||keys.has('arrowup')||touch.has('forward');
