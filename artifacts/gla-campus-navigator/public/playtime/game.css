@@ -8,3 +8,39 @@
 #game-canvas{display:none;z-index:1}
 .loading-overlay{background:rgba(7,20,38,.58);backdrop-filter:blur(3px);pointer-events:none}
 #map-toggle{min-width:76px}
+
+/* Responsive game HUD: prevent overlapping panels and keep touch controls reachable. */
+@media(max-width:700px){
+  .game-topbar{height:58px;padding:0 10px;gap:7px}
+  .back-link{font-size:10px;flex:0 0 auto}
+  .back-link span{display:none}
+  .game-brand{gap:6px;min-width:0}
+  .game-brand b{font-size:11px;letter-spacing:1.2px}
+  .game-brand small{font-size:6.5px;letter-spacing:.7px}
+  .brand-dot{width:8px;height:8px}
+  .top-actions{gap:4px;flex:0 0 auto}
+  .glass-btn{padding:7px 8px;font-size:8px;border-radius:8px}
+  .mission-card{top:70px;left:10px;width:calc(100vw - 164px);min-width:136px;max-width:210px;padding:10px;border-radius:12px}
+  .mission-card h1{font-size:18px;margin:6px 0}
+  .mission-card p{font-size:8px;line-height:1.35;margin-bottom:7px}
+  .world-status{font-size:7.5px;line-height:1.35}
+  .map-card{top:70px;right:10px;width:140px;max-height:calc(100vh - 190px);padding:9px;border-radius:12px}
+  .map-card-head{padding-bottom:7px}
+  .map-card-body{padding-top:7px}
+  .map-card p{font-size:7.5px;line-height:1.35}
+  .touch-controls{bottom:58px;left:10px;right:10px}
+  .dpad>button,.dpad div button{width:40px;height:40px}
+  .vehicle-touch{width:48px;height:48px}
+}
+@media(max-width:360px){
+  .game-topbar{padding:0 7px;gap:5px}
+  .game-brand small{display:none}
+  .glass-btn{padding:6px;font-size:7.5px}
+  .mission-card{width:calc(100vw - 156px);min-width:128px}
+  .map-card{width:132px;right:7px}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .mission-card{top:66px;width:190px}
+  .map-card{top:66px;width:165px;max-height:calc(100vh - 90px)}
+  .touch-controls{bottom:24px}
+}
