@@ -10,11 +10,13 @@
 </head>
 <body>
   <main id="game-shell">
+    <iframe id="campus-map-frame" title="GLA University campus map" loading="eager" referrerpolicy="no-referrer" src="https://www.openstreetmap.org/export/embed.html?bbox=77.587%2C27.598%2C77.600%2C27.613&layer=mapnik&marker=27.605689%2C77.593325"></iframe>
     <canvas id="game-canvas" aria-label="3D GLA campus free-roam game"></canvas>
     <header class="game-topbar">
       <a class="back-link" href="../" aria-label="Back to GLA Navigator">← <span>GLA Navigator</span></a>
       <div class="game-brand"><span class="brand-dot"></span><div><b>PLAYTIME</b><small>VIRTUAL GLA · FREE ROAM</small></div></div>
       <div class="top-actions">
+        <button id="map-toggle" class="glass-btn" type="button">3D World</button>
         <button id="day-toggle" class="glass-btn" type="button">☀ Day</button>
         <a class="glass-btn tour-link" href="https://www.gla.ac.in/gla-highlights/virtual-tour" target="_blank" rel="noreferrer">360° Tour ↗</a>
       </div>
