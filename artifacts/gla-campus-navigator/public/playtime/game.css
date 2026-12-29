@@ -63,3 +63,5 @@
 .game-toast.show{opacity:1}
 @media(max-width:700px){.quest-panel{left:10px;bottom:115px;width:190px;padding:10px 11px;border-radius:12px}.quest-panel h2{font-size:13px;margin:5px 0 3px}.quest-panel p{font-size:8px;margin-bottom:7px}.quest-reward{font-size:7px;margin-top:6px}.game-toast{top:64px;font-size:9px;max-width:calc(100vw - 30px);white-space:nowrap}}
 @media(orientation:landscape) and (max-height:500px){.quest-panel{bottom:40px;width:185px;padding:8px 10px}.quest-panel p{display:none}.quest-reward{margin-top:4px}}
+
+.touch-actions{display:flex;align-items:flex-end;gap:8px;pointer-events:none}.touch-actions button{pointer-events:auto}.sprint-touch{width:48px;height:48px;border-radius:15px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}.sprint-touch small{font-size:8px}.sprint-touch:active{background:#236a69}
