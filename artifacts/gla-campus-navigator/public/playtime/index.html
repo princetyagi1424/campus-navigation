@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#071426" />
+  <meta name="description" content="Explore the mapped GLA University campus in a 3D free-roam experience." />
+  <title>Playtime · Virtual GLA</title>
+  <link rel="stylesheet" href="./game.css" />
+</head>
+<body>
+  <main id="game-shell">
+    <iframe id="campus-map-frame" title="GLA University campus map" loading="eager" src="https://www.openstreetmap.org/export/embed.html?bbox=77.587%2C27.598%2C77.600%2C27.613&layer=mapnik&marker=27.605689%2C77.593325"></iframe>
+    <canvas id="game-canvas" aria-label="3D GLA campus free-roam game"></canvas>
+    <header class="game-topbar">
+      <a class="back-link" href="../" aria-label="Back to GLA Navigator">← <span>GLA Navigator</span></a>
+      <div class="game-brand"><span class="brand-dot"></span><div><b>PLAYTIME</b><small>VIRTUAL GLA · FREE ROAM</small></div></div>
+      <div class="top-actions">
+        <button id="map-toggle" class="glass-btn" type="button">3D World</button>
+        <button id="day-toggle" class="glass-btn" type="button">☀ Day</button>
+        <a class="glass-btn tour-link" href="https://www.gla.ac.in/gla-highlights/virtual-tour" target="_blank" rel="noreferrer">360° Tour ↗</a>
+      </div>
+    </header>
+    <section class="mission-card">
+      <span class="eyebrow">OPEN CAMPUS WORLD</span>
+      <h1>Explore GLA.</h1>
+      <p>Explore the mapped GLA campus when map data is available, or practise movement in the map-independent Practice World.</p>
+      <div class="world-status"><span id="load-dot" class="status-dot"></span><span id="load-status">Loading verified campus map data…</span></div>
+    </section>
+    <aside class="map-card">
+      <div class="map-card-head"><span>LOCATION</span><b id="place-name">GLA University</b></div>
+      <div class="map-card-body"><span>MODE</span><b id="mode-label">ON FOOT</b></div>
+      <div class="map-card-body"><span>BUILDINGS LOADED</span><b id="building-count">—</b></div>
+      <div class="map-card-body"><span>SIMULATED CAMPUS DAY</span><b id="campus-clock">09:00 AM · Arrival</b></div>
+      <p id="selected-info">Tap a mapped building to inspect its available map name.</p><div class="building-photo-wrap" id="building-photo-wrap" hidden><img id="building-photo" alt="Official GLA University building reference" /><span id="building-photo-caption">Official GLA reference image</span></div><div class="world-details" id="world-details">Waiting for mapped campus data…</div>
+    </aside>
+    <section class="quest-panel" id="quest-panel" aria-live="polite">
+      <div class="quest-heading"><span>FIRST MISSION</span><b id="quest-progress">0 / 5</b></div>
+      <h2 id="quest-title">Campus Explorer</h2>
+      <p id="quest-description">Find and collect 5 glowing campus badges.</p>
+      <div class="quest-track"><span id="quest-fill"></span></div>
+      <div class="quest-reward" id="quest-reward">Reward · Explorer unlocked</div>
+    </section>
+    <div class="game-toast" id="game-toast" role="status" aria-live="polite"></div>
+    <section class="npc-prompt" id="npc-prompt" hidden aria-live="polite">
+      <span id="npc-prompt-text">Talk to a campus character · press E</span>
+      <button id="npc-talk" type="button">Talk</button>
+    </section>
+    <section class="npc-dialogue" id="npc-dialogue" hidden role="dialog" aria-modal="false" aria-labelledby="npc-dialogue-name">
+      <div class="npc-dialogue-head"><span class="npc-avatar">GLA</span><div><small>CAMPUS CONVERSATION</small><b id="npc-dialogue-name">Student</b></div><button id="npc-dialogue-close" type="button" aria-label="Close conversation">×</button></div>
+      <p id="npc-dialogue-text">Hello!</p>
+      <button id="npc-dialogue-next" type="button">Next</button>
+    </section>
+    <div class="help-pill" id="help-pill">WASD move · Shift sprint · Drag to look · V vehicle · Collect glowing badges</div>
+    <div class="loading-overlay" id="loading-overlay"><div class="loader"></div><b>Building the virtual campus</b><span>Loading verified campus buildings and paths. If the map service is unavailable, a map-independent Practice World will open.</span></div>
+    <div class="error-toast" id="error-toast" hidden></div>
+    <div class="touch-controls" aria-label="Touch movement controls">
+      <div class="dpad">
+        <button data-move="forward" aria-label="Move forward">▲</button>
+        <div><button data-move="left" aria-label="Move left">◀</button><button data-move="back" aria-label="Move backward">▼</button><button data-move="right" aria-label="Move right">▶</button></div>
+      </div>
+      <div class="touch-actions"><button data-move="sprint" class="sprint-touch" aria-label="Sprint">⚡<small>Sprint</small></button><button id="touch-vehicle" class="vehicle-touch">🚗<small>Vehicle</small></button></div>
+    </div>
+    <div class="bottom-note">Campus footprints: OpenStreetMap contributors · Official facility names and tour: GLA University</div>
+  </main>
+  <script>
+    window.__gla3dReady = false;
+    window.setTimeout(() => {
+      if (!window.__gla3dReady) {
+        const overlay = document.getElementById('loading-overlay');
+        if (overlay) overlay.hidden = true;
+        const status = document.getElementById('load-status');
+        if (status) status.textContent = 'Showing live 2D campus map · 3D world is still loading';
+      }
+    }, 9000);
+  </script>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
