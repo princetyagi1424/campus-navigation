@@ -69,6 +69,8 @@ world.add(ground);
 
 const buildingMeshes = [];
 const collisionPolygons = [];
+const collisionGrid = new Map();
+const COLLISION_CELL_SIZE = 50;
 const pedestrianWaypoints = [];
 const campusBenches = [];
 const campusPOIs = [];
@@ -108,6 +110,13 @@ function polygonArea(points) {
   let area = 0;
   for (let i=0,j=points.length-1;i<points.length;j=i++) area += points[j].x*points[i].z-points[i].x*points[j].z;
   return Math.abs(area/2);
+}
+function registerCollisionPolygon(poly){
+  collisionPolygons.push(poly);
+  const minX=Math.min(...poly.map(p=>p.x)),maxX=Math.max(...poly.map(p=>p.x)),minZ=Math.min(...poly.map(p=>p.z)),maxZ=Math.max(...poly.map(p=>p.z));
+  for(let gx=Math.floor(minX/COLLISION_CELL_SIZE);gx<=Math.floor(maxX/COLLISION_CELL_SIZE);gx++)for(let gz=Math.floor(minZ/COLLISION_CELL_SIZE);gz<=Math.floor(maxZ/COLLISION_CELL_SIZE);gz++){
+    const key=gx+':'+gz;if(!collisionGrid.has(key))collisionGrid.set(key,[]);collisionGrid.get(key).push(poly);
+  }
 }
 function pointInPolygon(p, poly) {
   let inside = false;
@@ -174,7 +183,7 @@ function addBuilding(element, index) {
   const mesh = new THREE.Mesh(geometry,material);
   mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.userData = { name: tags.name || tags['name:en'] || 'Unnamed mapped building', tags, height, heightIsEstimated, area, id: element.id, source: 'OpenStreetMap footprint' };
-  world.add(mesh); buildingMeshes.push(mesh); collisionPolygons.push(pts);
+  world.add(mesh); buildingMeshes.push(mesh); registerCollisionPolygon(pts);
   addBuildingRoof(pts,height,tags);
   // Entrance locations are marked only when an actual OSM entrance node exists.
   // Repeated facade windows add architectural scale without inventing a building footprint.
@@ -781,16 +790,19 @@ function selectBuilding(event){
   }
 }
 function collides(x,z,radius=.72){
-  const p={x,z};
-  return collisionPolygons.some(poly=>{
+  const p={x,z},nearby=new Set();
+  const minX=Math.floor((x-radius)/COLLISION_CELL_SIZE),maxX=Math.floor((x+radius)/COLLISION_CELL_SIZE);
+  const minZ=Math.floor((z-radius)/COLLISION_CELL_SIZE),maxZ=Math.floor((z+radius)/COLLISION_CELL_SIZE);
+  for(let gx=minX;gx<=maxX;gx++)for(let gz=minZ;gz<=maxZ;gz++)for(const poly of collisionGrid.get(gx+':'+gz)||[])nearby.add(poly);
+  for(const poly of nearby){
     if(pointInPolygon(p,poly))return true;
     for(let i=0;i<poly.length;i++){
       const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dz=b.z-a.z,len2=dx*dx+dz*dz||1;
       const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/len2));
       if(Math.hypot(x-(a.x+t*dx),z-(a.z+t*dz))<radius)return true;
     }
-    return false;
-  });
+  }
+  return false;
 }
 function toggleVehicle(){
   if(!vehicleMode){
