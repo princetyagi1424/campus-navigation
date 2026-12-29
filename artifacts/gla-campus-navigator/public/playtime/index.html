@@ -33,7 +33,15 @@
       <div class="map-card-body"><span>BUILDINGS LOADED</span><b id="building-count">—</b></div>
       <p id="selected-info">Tap a mapped building to inspect its available map name.</p><div class="building-photo-wrap" id="building-photo-wrap" hidden><img id="building-photo" alt="Official GLA University building reference" /><span id="building-photo-caption">Official GLA reference image</span></div><div class="world-details" id="world-details">Waiting for mapped campus data…</div>
     </aside>
-    <div class="help-pill" id="help-pill">WASD / ↑ ↓ ← → move · Drag to look · Scroll to zoom · V vehicle</div>
+    <section class="quest-panel" id="quest-panel" aria-live="polite">
+      <div class="quest-heading"><span>FIRST MISSION</span><b id="quest-progress">0 / 5</b></div>
+      <h2 id="quest-title">Campus Explorer</h2>
+      <p id="quest-description">Find and collect 5 glowing campus badges.</p>
+      <div class="quest-track"><span id="quest-fill"></span></div>
+      <div class="quest-reward" id="quest-reward">Reward · Explorer unlocked</div>
+    </section>
+    <div class="game-toast" id="game-toast" role="status" aria-live="polite"></div>
+    <div class="help-pill" id="help-pill">WASD move · Shift sprint · Drag to look · V vehicle · Collect glowing badges</div>
     <div class="loading-overlay" id="loading-overlay"><div class="loader"></div><b>Building the virtual campus</b><span>Loading verified campus buildings and paths. If the map service is unavailable, a playable practice world will open.</span></div>
     <div class="error-toast" id="error-toast" hidden></div>
     <div class="touch-controls" aria-label="Touch movement controls">
