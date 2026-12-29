@@ -555,6 +555,23 @@ function flushFacadeWindows() {
   facade.computeBoundingSphere();
   world.add(facade);
 }
+// Freeze only the completed campus environment. Actors, traffic, mission markers and
+// player-controlled objects are created/updated separately and must remain dynamic.
+let staticCampusObjectsFrozen=0;
+function freezeStaticCampusTransforms() {
+  const dynamicRoots=new Set(trafficVehicles.map(vehicle=>vehicle.group));
+  for(const root of world.children){
+    if(dynamicRoots.has(root))continue;
+    root.traverse(object=>{
+      object.updateMatrix();
+      object.matrixAutoUpdate=false;
+      staticCampusObjectsFrozen++;
+    });
+  }
+  // Ensure the frozen local matrices are propagated before the first gameplay frame.
+  world.updateMatrixWorld(true);
+}
+
 function addCampus(elements) {
   facadeWindowInstances.length=0;
   campusBoundaryPolygons.length=0;
@@ -582,6 +599,7 @@ function addCampus(elements) {
   amenityWays.forEach(element=>{const points=element.geometry;const lat=points.reduce((sum,p)=>sum+p.lat,0)/points.length,lon=points.reduce((sum,p)=>sum+p.lon,0)/points.length;addCampusNode({type:'way',id:element.id,lat,lon,tags:element.tags});});
   scatterGreenery();
   startCampusTraffic();
+  freezeStaticCampusTransforms();
   countEl.textContent=String(buildingMeshes.length);
   const extra=document.querySelector('#world-details');
   if(extra)extra.textContent=`${pathCount} mapped roads/paths · ${greenCount} green zones · ${pitchCount} sports areas · ${treeCount} trees · ${campusBenches.length} mapped benches · ${campusPOIs.length} mapped campus amenities · untagged building heights are estimated`;
@@ -1130,6 +1148,7 @@ function animate(now){
       triangles:renderer.info.render.triangles,
       geometries:renderer.info.memory.geometries,
       textures:renderer.info.memory.textures,
+      staticObjectsFrozen:staticCampusObjectsFrozen,
       shadows:renderer.shadowMap.enabled
     };
     statsFrameCount=0;statsWindowStart=now;
